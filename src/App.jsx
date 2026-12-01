@@ -60,7 +60,7 @@ function PageLoadingFallback() {
 import BuyNumberModal from './components/BuyNumberModal';
 import LogoutModal from './components/LogoutModal';
 import CommandPalette from './components/CommandPalette';
-import SoftphoneModal from './components/SoftphoneModal';
+import PhoneDialerModal from './components/PhoneDialerModal';
 
 // Route path to internal page ID mapping
 const pathToPage = {
@@ -336,20 +336,20 @@ function AppLayout() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isGlobalSoftphoneOpen, setIsGlobalSoftphoneOpen] = useState(false);
-  const [globalSoftphoneContact, setGlobalSoftphoneContact] = useState(null);
+  const [isGlobalDialerOpen, setIsGlobalDialerOpen] = useState(false);
+  const [globalDialerContact, setGlobalDialerContact] = useState(null);
 
   useEffect(() => {
-    const handleOpenSoftphone = (e) => {
+    const handleOpenDialer = (e) => {
       if (e?.detail) {
-        setGlobalSoftphoneContact(e.detail);
+        setGlobalDialerContact(e.detail);
       } else {
-        setGlobalSoftphoneContact(null);
+        setGlobalDialerContact(null);
       }
-      setIsGlobalSoftphoneOpen(true);
+      setIsGlobalDialerOpen(true);
     };
-    window.addEventListener('smartcrm:open-softphone', handleOpenSoftphone);
-    return () => window.removeEventListener('smartcrm:open-softphone', handleOpenSoftphone);
+    window.addEventListener('smartcrm:open-dialer', handleOpenDialer);
+    return () => window.removeEventListener('smartcrm:open-dialer', handleOpenDialer);
   }, []);
 
   // Global Ctrl+K / Cmd+K Command Palette Keyboard Listener
@@ -730,14 +730,14 @@ function AppLayout() {
       />
 
       {/* Universal Command Palette (Ctrl+K) */}
-      {/* Global Softphone Dialpad & In-CRM Calling */}
-      <SoftphoneModal
-        isOpen={isGlobalSoftphoneOpen}
+      {/* Global Phone Dialpad & In-CRM Calling */}
+      <PhoneDialerModal
+        isOpen={isGlobalDialerOpen}
         onClose={() => {
-          setIsGlobalSoftphoneOpen(false);
-          setGlobalSoftphoneContact(null);
+          setIsGlobalDialerOpen(false);
+          setGlobalDialerContact(null);
         }}
-        contact={globalSoftphoneContact}
+        contact={globalDialerContact}
         onNavigate={navigateToPage}
       />
 

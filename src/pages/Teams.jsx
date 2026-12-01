@@ -36,6 +36,7 @@ import {
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { isAdminOrOwner } from '../utils/permissions';
 import { getUsers, updateUser, deleteUser } from '../api/users';
 import { getTeams, createTeam, updateTeam, deleteTeam } from '../api/teams';
 import TeamCallHistoryTable from '../components/TeamCallHistoryTable';
@@ -422,13 +423,15 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
               Org Name: <span className="text-blue-600 dark:text-blue-400">{currentTeam.name}</span>
             </h1>
 
-            <button
-              onClick={() => onNavigate?.('plans-billing')}
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
-            >
-              <span>Plans & Billing</span>
-              <ArrowUpRight size={13} />
-            </button>
+            {isAdminOrOwner(user) && (
+              <button
+                onClick={() => onNavigate?.('plans-billing')}
+                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+              >
+                <span>Plans &amp; Billing</span>
+                <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
 
           {/* Sub-navigation Tabs matching screenshots */}

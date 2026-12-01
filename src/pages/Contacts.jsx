@@ -39,7 +39,7 @@ import { getCustomers, createCustomer, updateCustomer, deleteCustomer, bulkDelet
 import { getUsers } from '../api/users';
 import { getCalls, createCall } from '../api/callHistory';
 import CallRecordingModal from '../components/CallRecordingModal';
-import SoftphoneModal from '../components/SoftphoneModal';
+import PhoneDialerModal from '../components/PhoneDialerModal';
 import { audioEngine, formatSeconds, generateWaveform } from '../utils/audioPlayer';
 import { realCallRecorder } from '../utils/realCallRecorder';
 import ContactDetailView from '../components/ContactDetailView';
@@ -99,8 +99,8 @@ export default function Contacts({ onNavigate }) {
 
   // Active Calling & Realistic State Machine
   const [activeCallContact, setActiveCallContact] = useState(null);
-  const [isSoftphoneModalOpen, setIsSoftphoneModalOpen] = useState(false);
-  const [softphoneTargetContact, setSoftphoneTargetContact] = useState(null);
+  const [isDialerModalOpen, setIsDialerModalOpen] = useState(false);
+  const [dialerTargetContact, setDialerTargetContact] = useState(null);
   const [activeCallState, setActiveCallState] = useState('ringing'); // 'ringing' | 'connected'
   const [callTimer, setCallTimer] = useState(0);
   const [isRecordingActive, setIsRecordingActive] = useState(false);
@@ -463,8 +463,8 @@ export default function Contacts({ onNavigate }) {
 
   // Dial Call: starts in ringing state, timer starts once answered or auto-connected in 4s!
   const handleStartCall = (contact) => {
-    setSoftphoneTargetContact(contact);
-    setIsSoftphoneModalOpen(true);
+    setDialerTargetContact(contact);
+    setIsDialerModalOpen(true);
   };
 
   // Called when clicking "Launch Device Dialer": answers immediately so Phone Link is in sync
@@ -725,7 +725,7 @@ export default function Contacts({ onNavigate }) {
           onDeleteContact={handleDeleteContact}
         />
 
-        {/* Live Active Softphone Call Overlay if calling from inside contact details */}
+        {/* Live Active Dialer Call Overlay if calling from inside contact details */}
         {activeCallContact && (
           <div className="fixed bottom-6 right-6 z-50 bg-white dark:bg-dark-900 border-2 border-emerald-500 rounded-2xl shadow-2xl p-5 w-84 animate-in slide-in-from-bottom duration-300">
             <div className="flex items-center justify-between pb-3 border-b border-dark-100 dark:border-dark-800">
@@ -2397,14 +2397,14 @@ export default function Contacts({ onNavigate }) {
         </div>
       )}
 
-      {/* Smart In-CRM Softphone Modal */}
-      <SoftphoneModal
-        isOpen={isSoftphoneModalOpen}
+      {/* Smart In-CRM Phone Dialer Modal */}
+      <PhoneDialerModal
+        isOpen={isDialerModalOpen}
         onClose={() => {
-          setIsSoftphoneModalOpen(false);
-          setSoftphoneTargetContact(null);
+          setIsDialerModalOpen(false);
+          setDialerTargetContact(null);
         }}
-        contact={softphoneTargetContact}
+        contact={dialerTargetContact}
         onNavigate={onNavigate}
         onCallSaved={(newRec) => {
           const phoneKey = (newRec.customerNumber || '').replace(/[^0-9]/g, '').slice(-10);

@@ -2,12 +2,24 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { loginRequest, getMeRequest, logoutRequest } from '../api/auth';
 import { heartbeatRequest } from '../api/users';
 import { clearApiCache } from '../api/client';
+import { isAdminOrOwner } from '../utils/permissions';
 
 const AuthContext = createContext(null);
 
 const isAllowedCrmRole = (role) => {
   const r = (role || '').toLowerCase().trim();
   return r === 'admin' || r === 'owner' || r === 'member' || r === 'telecaller';
+};
+
+// Strictly strip balance data from cached/fetched user payloads for non-admin employees
+const sanitizeUserByRole = (userData) => {
+  if (!userData || typeof userData !== 'object') return userData;
+  if (isAdminOrOwner(userData)) return userData;
+  const { balance, ...rest } = userData;
+  try {
+    localStorage.removeItem('crm_wallet_balance');
+  } catch {}
+  return rest;
 };
 
 const loadAccounts = () => {
@@ -29,7 +41,7 @@ export function AuthProvider({ children }) {
       try {
         const parsed = JSON.parse(saved);
         if (isAllowedCrmRole(parsed.role)) {
-          return parsed;
+          return sanitizeUserByRole(parsed);
         }
       } catch {}
     }
@@ -57,8 +69,9 @@ export function AuthProvider({ children }) {
           setUser(null);
           return;
         }
-        setUser(data.user);
-        localStorage.setItem('crm_user', JSON.stringify(data.user));
+        const sanitizedUser = sanitizeUserByRole(data.user);
+        setUser(sanitizedUser);
+        localStorage.setItem('crm_user', JSON.stringify(sanitizedUser));
       })
       .catch(() => {
         localStorage.removeItem('crm_token');
@@ -97,13 +110,14 @@ export function AuthProvider({ children }) {
   };
 
   const handleAuthSuccess = (data) => {
+    const sanitizedUser = sanitizeUserByRole(data.user);
     localStorage.setItem('crm_token', data.token);
     if (data.refreshToken) {
       localStorage.setItem('crm_refresh_token', data.refreshToken);
     }
-    localStorage.setItem('crm_user', JSON.stringify(data.user));
-    setUser(data.user);
-    rememberAccount(data.user, data.token);
+    localStorage.setItem('crm_user', JSON.stringify(sanitizedUser));
+    setUser(sanitizedUser);
+    rememberAccount(sanitizedUser, data.token);
     setAddingAccount(false);
   };
 
@@ -152,9 +166,10 @@ export function AuthProvider({ children }) {
   };
 
   const updateUser = (updatedUser) => {
-    setUser(updatedUser);
-    localStorage.setItem('crm_user', JSON.stringify(updatedUser));
-    rememberAccount(updatedUser, localStorage.getItem('crm_token'));
+    const sanitizedUser = sanitizeUserByRole(updatedUser);
+    setUser(sanitizedUser);
+    localStorage.setItem('crm_user', JSON.stringify(sanitizedUser));
+    rememberAccount(sanitizedUser, localStorage.getItem('crm_token'));
   };
 
   const switchAccount = async (accountId) => {
@@ -171,9 +186,10 @@ export function AuthProvider({ children }) {
       if (!isAllowedCrmRole(data.user?.role)) {
         throw new Error('Access denied. Role not authorized.');
       }
-      localStorage.setItem('crm_user', JSON.stringify(data.user));
-      setUser(data.user);
-      rememberAccount(data.user, account.token);
+      const sanitizedUser = sanitizeUserByRole(data.user);
+      localStorage.setItem('crm_user', JSON.stringify(sanitizedUser));
+      setUser(sanitizedUser);
+      rememberAccount(sanitizedUser, account.token);
       return { success: true };
     } catch {
       if (previousToken) localStorage.setItem('crm_token', previousToken);

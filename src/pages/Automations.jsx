@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
+import { useAuth } from '../context/AuthContext';
+import { isAdminOrOwner } from '../utils/permissions';
 import { WhatsAppIcon } from './WhatsApp';
 import {
   getAutomations,
@@ -31,6 +33,7 @@ import {
 } from '../api/automations';
 
 export default function Automations({ onNavigate }) {
+  const { user } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useConfirm();
 
@@ -488,16 +491,18 @@ export default function Automations({ onNavigate }) {
             </div>
 
             <div className="flex flex-col gap-2 pt-2">
-              <button
-                onClick={() => {
-                  setIsLimitModalOpen(false);
-                  if (onNavigate) onNavigate('plans-billing');
-                }}
-                className="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-              >
-                <ShoppingCart size={14} />
-                <span>Upgrade Plan</span>
-              </button>
+              {isAdminOrOwner(user) && (
+                <button
+                  onClick={() => {
+                    setIsLimitModalOpen(false);
+                    if (onNavigate) onNavigate('plans-billing');
+                  }}
+                  className="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                >
+                  <ShoppingCart size={14} />
+                  <span>Upgrade Plan</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setIsLimitModalOpen(false)}

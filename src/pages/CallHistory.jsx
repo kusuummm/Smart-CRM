@@ -38,7 +38,7 @@ import { getCalls, createCall } from '../api/callHistory';
 import { getCustomers, updateCustomer } from '../api/customers';
 import { getTeams } from '../api/teams';
 import CallRecordingModal from '../components/CallRecordingModal';
-import SoftphoneModal from '../components/SoftphoneModal';
+import PhoneDialerModal from '../components/PhoneDialerModal';
 import Customer360Modal from '../components/Customer360Modal';
 import { audioEngine, formatSeconds, generateWaveform } from '../utils/audioPlayer';
 import { realCallRecorder } from '../utils/realCallRecorder';
@@ -106,8 +106,8 @@ export default function CallHistory({ onNavigate, initialCallType = 'all' }) {
 
   // Active Dialing modal & Realistic Call State Machine
   const [dialingCall, setDialingCall] = useState(null);
-  const [isSoftphoneOpen, setIsSoftphoneOpen] = useState(false);
-  const [softphoneTarget, setSoftphoneTarget] = useState(null);
+  const [isDialerOpen, setIsDialerOpen] = useState(false);
+  const [dialerTarget, setDialerTarget] = useState(null);
   const [dialCallState, setDialCallState] = useState('ringing'); // 'ringing' | 'connected'
   const [dialDuration, setDialDuration] = useState(0);
   const [dialIsRecording, setDialIsRecording] = useState(false);
@@ -430,7 +430,7 @@ export default function CallHistory({ onNavigate, initialCallType = 'all' }) {
   // TIMING DOES NOT START YET. It only starts when answered by customer or auto-connects after 4s!
   const startCall = (call) => {
     const rawNumber = call.customerNumber || call.customerPhone || call.displayPhone || call.phone || '';
-    setSoftphoneTarget({
+    setDialerTarget({
       id: call.customerId || call._id || call.id || Date.now().toString(),
       name: call.customerName || call.name || 'Customer',
       phone: rawNumber,
@@ -438,7 +438,7 @@ export default function CallHistory({ onNavigate, initialCallType = 'all' }) {
       displayPhone: rawNumber,
       leadStatus: call.status || call.leadStatus || 'Lead',
     });
-    setIsSoftphoneOpen(true);
+    setIsDialerOpen(true);
   };
 
   // Called when clicking "Launch Device Dialer": answers immediately so Phone Link is in sync
@@ -1833,14 +1833,14 @@ export default function CallHistory({ onNavigate, initialCallType = 'all' }) {
         />
       )}
 
-      {/* Smart In-CRM Softphone Modal */}
-      <SoftphoneModal
-        isOpen={isSoftphoneOpen}
+      {/* Smart In-CRM Phone Dialer Modal */}
+      <PhoneDialerModal
+        isOpen={isDialerOpen}
         onClose={() => {
-          setIsSoftphoneOpen(false);
-          setSoftphoneTarget(null);
+          setIsDialerOpen(false);
+          setDialerTarget(null);
         }}
-        contact={softphoneTarget}
+        contact={dialerTarget}
         onNavigate={onNavigate}
         onCallSaved={(newRec) => {
           if (newRec) {

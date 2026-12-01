@@ -235,10 +235,10 @@ export default function Header({
                 color: 'var(--color-primary-300, #7dd3fc)',
               }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase border shadow-xs cursor-pointer hover:border-primary-400 hover:text-white transition-all"
-              title="Go to Member Workspace"
+              title="Go to Employee Workspace"
             >
               <Phone size={13} style={{ color: 'var(--color-primary-400, #38bdf8)' }} />
-              MEMBER PANEL
+              EMPLOYEE PANEL
             </span>
           );
         })()}
@@ -265,7 +265,7 @@ export default function Header({
         {/* Quick Phone Dialer Button */}
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('smartcrm:open-softphone'))}
+          onClick={() => window.dispatchEvent(new CustomEvent('smartcrm:open-dialer'))}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600/90 hover:bg-emerald-600 text-white border border-emerald-500/60 transition-all cursor-pointer shadow-xs"
           title="Open Phone Dialer"
         >

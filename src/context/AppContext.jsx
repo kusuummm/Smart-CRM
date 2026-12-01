@@ -17,7 +17,7 @@ const translations = {
     adminPanel: 'Admin Panel',
     settings: 'Settings',
     myAccount: 'My Account',
-    telecallerDashboard: 'Member Panel',
+    telecallerDashboard: 'Employee Panel',
     userPanel: 'User Hub',
     userHub: 'User Hub',
     eventUpdates: 'Event Updates',

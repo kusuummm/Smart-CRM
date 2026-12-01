@@ -434,7 +434,7 @@ export default function ToDos({ onNavigate }) {
 
   const handleCallNumber = (phone, name) => {
     window.dispatchEvent(
-      new CustomEvent('smartcrm:open-softphone', {
+      new CustomEvent('smartcrm:open-dialer', {
         detail: {
           name: name || 'Customer',
           phone: phone || '',

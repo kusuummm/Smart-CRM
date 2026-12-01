@@ -34,7 +34,6 @@ import {
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
-import SoftphoneModal from '../components/SoftphoneModal';
 import {
   getWhatsAppLogs,
   sendWhatsAppMessage,
@@ -93,7 +92,6 @@ export default function WhatsApp({ onNavigate }) {
   const [selectedOrg, setSelectedOrg] = useState(organizations[0]);
   const [conversations, setConversations] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
-  const [isSoftphoneOpen, setIsSoftphoneOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
   const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'unread'
   const [messageInput, setMessageInput] = useState('');
@@ -949,7 +947,20 @@ export default function WhatsApp({ onNavigate }) {
 
                 <button
                   type="button"
-                  onClick={() => setIsSoftphoneOpen(true)}
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('smartcrm:open-dialer', {
+                        detail: {
+                          id: activeChat.customerId || activeChat.id,
+                          name: activeChat.customerName,
+                          phone: activeChat.phone,
+                          customerNumber: activeChat.phone,
+                          displayPhone: activeChat.phone,
+                          leadStatus: activeChat.leadStatus,
+                        },
+                      })
+                    )
+                  }
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dark-200 dark:border-dark-700 text-xs font-semibold text-dark-700 dark:text-dark-200 hover:bg-dark-50 dark:hover:bg-dark-700 transition-colors cursor-pointer"
                   title="Call this user"
                 >

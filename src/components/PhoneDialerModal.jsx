@@ -57,7 +57,7 @@ const DISPOSITIONS = [
   { id: 'wrong_number', label: 'Wrong Number', color: 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
 ];
 
-export default function SoftphoneModal({
+export default function PhoneDialerModal({
   isOpen,
   onClose,
   contact, // { id, name, phone, leadStatus, ... }
@@ -515,7 +515,7 @@ export default function SoftphoneModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white dark:bg-dark-900 border border-dark-200 dark:border-dark-700 rounded-3xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
         
-        {/* Softphone Top Bar */}
+        {/* Phone Dialer Top Bar */}
         <div className="px-5 py-4 border-b border-dark-100 dark:border-dark-800 bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-dark-900 dark:via-dark-850 dark:to-dark-900 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">

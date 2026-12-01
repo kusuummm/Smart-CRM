@@ -482,7 +482,7 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
           const phone = prof?.phone || prof?.contactNo || prof?.customerPhone || '';
           const name = prof?.name || prof?.customerName || 'Lead';
           window.dispatchEvent(
-            new CustomEvent('smartcrm:open-softphone', {
+            new CustomEvent('smartcrm:open-dialer', {
               detail: {
                 id: prof?._id || prof?.id,
                 name,
@@ -871,7 +871,7 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         window.dispatchEvent(
-                                          new CustomEvent('smartcrm:open-softphone', {
+                                          new CustomEvent('smartcrm:open-dialer', {
                                             detail: {
                                               id: lead.customerId || lead.id || lead._id,
                                               name: lead.customerName || lead.title || 'Customer',

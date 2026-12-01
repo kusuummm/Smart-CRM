@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { audioEngine } from '../utils/audioPlayer';
 import CallRecordingModal from './CallRecordingModal';
-import SoftphoneModal from './SoftphoneModal';
+import PhoneDialerModal from './PhoneDialerModal';
 import TeamCallHistoryTable from './TeamCallHistoryTable';
 import { useToast } from './Toast';
 import { useConfirm } from '../context/ConfirmContext';
@@ -135,7 +135,7 @@ export default function ContactDetailView({
   const [isAddFollowUpOpen, setIsAddFollowUpOpen] = useState(false);
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
-  const [isSoftphoneOpen, setIsSoftphoneOpen] = useState(false);
+  const [isDialerOpen, setIsDialerOpen] = useState(false);
 
   const contactName = contact?.name || 'Contact';
   const rawContactPhone = contact?.phone
@@ -375,7 +375,7 @@ export default function ContactDetailView({
 
   // Click To Call Handler
   const handleTriggerCall = () => {
-    setIsSoftphoneOpen(true);
+    setIsDialerOpen(true);
   };
 
   // Complete Task handler
@@ -1741,10 +1741,10 @@ export default function ContactDetailView({
       )}
 
       {/* Full AI Call Recording Modal */}
-      {/* Smart In-CRM Softphone Modal */}
-      <SoftphoneModal
-        isOpen={isSoftphoneOpen}
-        onClose={() => setIsSoftphoneOpen(false)}
+      {/* Smart In-CRM Phone Dialer Modal */}
+      <PhoneDialerModal
+        isOpen={isDialerOpen}
+        onClose={() => setIsDialerOpen(false)}
         contact={{
           id: contact?.id || contact?._id,
           name: contactName,

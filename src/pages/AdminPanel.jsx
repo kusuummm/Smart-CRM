@@ -6343,7 +6343,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               ))}
             </select>
             <p className="text-[11px] text-blue-700 dark:text-blue-400">
-              Assigned member will instantly see this contact in their personal Member Panel and receive automated email dispatch.
+              Assigned employee will instantly see this contact in their personal Employee Panel and receive automated email dispatch.
             </p>
           </div>
 
