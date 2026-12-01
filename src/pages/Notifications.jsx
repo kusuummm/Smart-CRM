@@ -24,6 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { useNotifications } from '../hooks/useNotifications';
+import { useAuth } from '../context/AuthContext';
+import { isAdminOrOwner } from '../utils/permissions';
 import { useToast } from '../components/Toast';
 
 // Helper for relative timestamps
@@ -45,9 +47,11 @@ const formatTimeAgo = (isoString) => {
 };
 
 export default function Notifications({ onNavigate }) {
+  const { user } = useAuth();
+  const canViewWallet = isAdminOrOwner(user);
   const {
-    notifications,
-    unreadCount,
+    notifications: rawNotifications,
+    unreadCount: rawUnreadCount,
     loading,
     markRead,
     markUnread,
@@ -56,6 +60,15 @@ export default function Notifications({ onNavigate }) {
     clearAll,
     refresh,
   } = useNotifications();
+
+  const notifications = useMemo(
+    () => (canViewWallet ? rawNotifications : rawNotifications.filter((n) => n.type !== 'wallet')),
+    [rawNotifications, canViewWallet]
+  );
+  const unreadCount = useMemo(
+    () => (canViewWallet ? rawUnreadCount : notifications.filter((n) => !n.read).length),
+    [canViewWallet, rawUnreadCount, notifications]
+  );
 
   const { addToast } = useToast();
 
@@ -319,8 +332,8 @@ export default function Notifications({ onNavigate }) {
               },
               {
                 id: 'alerts',
-                label: 'Alerts & Billing',
-                count: notifications.filter((n) => n.type === 'whatsapp' || n.type === 'wallet').length,
+                label: canViewWallet ? 'Alerts & Billing' : 'Alerts',
+                count: notifications.filter((n) => n.type === 'whatsapp' || (canViewWallet && n.type === 'wallet')).length,
               },
             ].map((tab) => (
               <button

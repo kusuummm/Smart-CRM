@@ -130,7 +130,11 @@ export default function Header({
     : 'USER';
   const displayPhone = user?.phone || '';
 
+  // Wallet & balance visibility strictly restricted to Admin / Owner accounts
+  const canViewWallet = Boolean(isAdmin || isAdminOrOwner(user));
+
   const [liveBalance, setLiveBalance] = useState(() => {
+    if (!canViewWallet) return '';
     if (user?.balance !== undefined) return formatCurrency(user.balance);
     try {
       const cached = typeof window !== 'undefined' ? localStorage.getItem('crm_wallet_balance') : null;
@@ -141,12 +145,20 @@ export default function Header({
   });
 
   useEffect(() => {
+    if (!canViewWallet) {
+      try {
+        localStorage.removeItem('crm_wallet_balance');
+      } catch {}
+      setLiveBalance('');
+      return;
+    }
     if (user?.balance !== undefined) {
       setLiveBalance(formatCurrency(user.balance));
     }
-  }, [user?.balance]);
+  }, [canViewWallet, user?.balance]);
 
   useEffect(() => {
+    if (!canViewWallet) return;
     const handleWalletUpdated = (e) => {
       if (e.detail?.balance !== undefined) {
         setLiveBalance(formatCurrency(e.detail.balance));
@@ -154,7 +166,7 @@ export default function Header({
     };
     window.addEventListener('smartcrm:wallet-updated', handleWalletUpdated);
     return () => window.removeEventListener('smartcrm:wallet-updated', handleWalletUpdated);
-  }, []);
+  }, [canViewWallet]);
 
   const displayBalance = liveBalance;
 
@@ -261,27 +273,29 @@ export default function Header({
           <span className="hidden md:inline">Dialer</span>
         </button>
 
-        {/* Available Balance Pill */}
-        <button
-          onClick={() => onNavigate?.('wallet')}
-          title="Open Wallet & Recharges"
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg bg-gradient-to-r from-[#182647] to-[#1a2d58] border border-[#2a3a5e] hover:border-primary-400 text-slate-200 transition-all cursor-pointer shadow-2xs group"
-        >
-          <div
-            style={{
-              backgroundColor: 'rgba(var(--color-primary-500-rgb, 43, 73, 138), 0.22)',
-              color: 'var(--color-primary-400, #38bdf8)',
-            }}
-            className="w-5 h-5 rounded-md flex items-center justify-center group-hover:scale-110 transition-transform"
+        {/* Available Balance Pill (Admin & Owner only) */}
+        {canViewWallet && (
+          <button
+            onClick={() => onNavigate?.('wallet')}
+            title="Open Wallet & Recharges"
+            className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg bg-gradient-to-r from-[#182647] to-[#1a2d58] border border-[#2a3a5e] hover:border-primary-400 text-slate-200 transition-all cursor-pointer shadow-2xs group"
           >
-            <Wallet size={13} />
-          </div>
-          <span className="font-bold text-[11.5px] text-slate-200">AVL BAL :</span>
-          <span className="flex items-center gap-1.5 font-black text-[13px] text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            {displayBalance || '₹0.0'}
-          </span>
-        </button>
+            <div
+              style={{
+                backgroundColor: 'rgba(var(--color-primary-500-rgb, 43, 73, 138), 0.22)',
+                color: 'var(--color-primary-400, #38bdf8)',
+              }}
+              className="w-5 h-5 rounded-md flex items-center justify-center group-hover:scale-110 transition-transform"
+            >
+              <Wallet size={13} />
+            </div>
+            <span className="font-bold text-[11.5px] text-slate-200">AVL BAL :</span>
+            <span className="flex items-center gap-1.5 font-black text-[13px] text-emerald-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              {displayBalance || '₹0.0'}
+            </span>
+          </button>
+        )}
 
         {/* User Info (Name + Phone) */}
         <div

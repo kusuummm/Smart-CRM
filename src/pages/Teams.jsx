@@ -1880,13 +1880,15 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
             <span>Create Team</span>
           </button>
 
-          {/* Buy a new Number Solid Blue Button */}
-          <button
-            onClick={onOpenBuyNumber}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
-          >
-            Buy a new Number
-          </button>
+          {/* Buy a new Number Solid Blue Button (Admin / Owner only) */}
+          {onOpenBuyNumber && (
+            <button
+              onClick={onOpenBuyNumber}
+              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
+            >
+              Buy a new Number
+            </button>
+          )}
         </div>
       </div>
 

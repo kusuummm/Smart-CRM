@@ -135,7 +135,6 @@ export default function Sidebar({
     { type: 'header', label: 'WORKSPACE' },
     { id: 'eod-sheet', label: 'EOD Sheet', icon: FileSpreadsheet },
     { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'wallet', label: 'Wallet', icon: Wallet },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -159,7 +158,6 @@ export default function Sidebar({
 
     { type: 'header', label: 'PREFERENCES' },
     { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'wallet', label: 'Wallet', icon: Wallet },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

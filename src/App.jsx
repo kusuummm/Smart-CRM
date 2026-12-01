@@ -188,6 +188,9 @@ const CALLER_PANEL_PAGES = new Set([
   'tc-search',
 ]);
 
+// Wallet & billing pages strictly restricted to Admin / Owner accounts
+const BILLING_WALLET_PAGES = new Set(['wallet', 'plans-billing', 'plans', 'billing']);
+
 function AppLayout() {
   const { user, logout } = useAuth();
   const isAdmin = isAdminOrOwner(user);
@@ -225,15 +228,24 @@ function AppLayout() {
       if (cleanPath.startsWith('/admin')) {
         return 'teams';
       }
-      return pathToPage[cleanPath] || 'teams';
+      const managerPage = pathToPage[cleanPath];
+      if (BILLING_WALLET_PAGES.has(managerPage)) {
+        return 'teams';
+      }
+      return managerPage || 'teams';
     }
 
-    // STRICT RULE: Callers cannot access admin panel or overview!
+    // STRICT RULE: Callers cannot access admin panel, overview, or billing/wallet panels!
     if (cleanPath === '/' || !cleanPath || cleanPath.startsWith('/admin')) {
       return 'home';
     }
 
-    return pathToPage[cleanPath] || 'home';
+    const memberPage = pathToPage[cleanPath];
+    if (BILLING_WALLET_PAGES.has(memberPage)) {
+      return 'home';
+    }
+
+    return memberPage || 'home';
   };
 
   const [currentPage, setCurrentPage] = useState(() => resolvePageFromPath(location.pathname));
@@ -264,15 +276,22 @@ function AppLayout() {
         navigate('/admin', { replace: true });
       }
     } else if (manager) {
-      // Manager lands on /teams and can view /admin/reports
-      if (location.pathname === '/') {
+      // Manager lands on /teams and can view /admin/reports (cannot access wallet/billing)
+      if (location.pathname === '/' || BILLING_WALLET_PAGES.has(pathToPage[location.pathname])) {
         navigate('/teams', { replace: true });
       } else if (location.pathname.startsWith('/admin') && location.pathname !== '/admin/reports') {
         navigate('/teams', { replace: true });
       }
     } else {
-      // Callers cannot access admin panel
-      if (location.pathname.startsWith('/admin') || location.pathname === '/') {
+      // Callers cannot access admin panel or wallet/billing panels
+      try {
+        localStorage.removeItem('crm_wallet_balance');
+      } catch {}
+      if (
+        location.pathname.startsWith('/admin') ||
+        location.pathname === '/' ||
+        BILLING_WALLET_PAGES.has(pathToPage[location.pathname])
+      ) {
         navigate('/home', { replace: true });
       }
     }
@@ -400,7 +419,10 @@ function AppLayout() {
     if (isAdmin && CALLER_PANEL_PAGES.has(page)) {
       page = 'admin-panel';
     }
-    if (!isAdmin && !manager && page.startsWith('admin-')) {
+    // Non-admins cannot navigate to restricted admin or wallet/billing pages
+    if (!isAdmin && BILLING_WALLET_PAGES.has(page)) {
+      page = manager ? 'teams' : 'home';
+    } else if (!isAdmin && !manager && page.startsWith('admin-')) {
       page = 'home';
     } else if (manager && page.startsWith('admin-') && page !== 'admin-reports') {
       page = 'teams';
@@ -432,8 +454,10 @@ function AppLayout() {
     if (isAdmin && CALLER_PANEL_PAGES.has(page)) {
       page = 'admin-panel';
     }
-    // Non-admins cannot navigate to restricted admin pages
-    if (!isAdmin && !manager && page.startsWith('admin-')) {
+    // Non-admins cannot navigate to restricted admin or wallet/billing pages
+    if (!isAdmin && BILLING_WALLET_PAGES.has(page)) {
+      page = manager ? 'teams' : 'home';
+    } else if (!isAdmin && !manager && page.startsWith('admin-')) {
       page = 'home';
     } else if (manager && page.startsWith('admin-') && page !== 'admin-reports') {
       page = 'teams';
@@ -457,6 +481,8 @@ function AppLayout() {
     }
   };
 
+  const openBuyNumberForAdmin = isAdmin ? () => setIsBuyNumberOpen(true) : undefined;
+
   const renderPage = () => {
     switch (currentPage) {
       // 1. Home Dashboard
@@ -464,7 +490,7 @@ function AppLayout() {
         return (
           <HomeDashboard
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
 
@@ -473,7 +499,7 @@ function AppLayout() {
         return (
           <Teams
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
 
@@ -542,11 +568,19 @@ function AppLayout() {
       case 'notifications':
         return <Notifications onNavigate={navigateToPage} />;
       case 'wallet':
-        return <WalletPage onNavigate={navigateToPage} />;
+        return isAdmin ? (
+          <WalletPage onNavigate={navigateToPage} />
+        ) : (
+          <HomeDashboard onNavigate={navigateToPage} />
+        );
       case 'plans-billing':
       case 'plans':
       case 'billing':
-        return <PlansBilling onNavigate={navigateToPage} />;
+        return isAdmin ? (
+          <PlansBilling onNavigate={navigateToPage} />
+        ) : (
+          <HomeDashboard onNavigate={navigateToPage} />
+        );
       case 'emails':
       case 'tc-emails':
         return <Emails onNavigate={navigateToPage} />;
@@ -563,7 +597,7 @@ function AppLayout() {
         return (
           <HomeDashboard
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
       case 'admin-panel':
@@ -583,14 +617,14 @@ function AppLayout() {
         ) : (
           <HomeDashboard
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
       case 'caller-view':
         return (
           <HomeDashboard
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
       case 'user-panel':
@@ -598,7 +632,7 @@ function AppLayout() {
         return (
           <HomeDashboard
             onNavigate={navigateToPage}
-            onOpenBuyNumber={() => setIsBuyNumberOpen(true)}
+            onOpenBuyNumber={openBuyNumberForAdmin}
           />
         );
       case 'search':
@@ -678,11 +712,13 @@ function AppLayout() {
         </main>
       </div>
 
-      {/* Global Interactive Modals */}
-      <BuyNumberModal
-        isOpen={isBuyNumberOpen}
-        onClose={() => setIsBuyNumberOpen(false)}
-      />
+      {/* Global Interactive Modals (Billing / Virtual Number purchase strictly Admin/Owner only) */}
+      {isAdmin && (
+        <BuyNumberModal
+          isOpen={isBuyNumberOpen}
+          onClose={() => setIsBuyNumberOpen(false)}
+        />
+      )}
 
       {/* Logout Confirmation Modal */}
       <LogoutModal

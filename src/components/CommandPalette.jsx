@@ -51,7 +51,7 @@ export default function CommandPalette({ isOpen, onClose, onNavigate }) {
     { id: 'todos', title: 'Tasks & Follow-ups', category: 'Navigation', icon: Clock, shortcut: 'G T', action: () => onNavigate?.('todos') },
     { id: 'reports', title: 'Caller Reports & Performance', category: 'Navigation', icon: FileText, shortcut: 'G R', action: () => onNavigate?.('reports') },
     { id: 'automations', title: 'Workflows & Automations', category: 'Navigation', icon: Sparkles, shortcut: 'G U', action: () => onNavigate?.('automations') },
-    { id: 'wallet', title: 'Wallet & SMS Credits', category: 'Navigation', icon: Wallet, shortcut: 'G $', action: () => onNavigate?.('wallet') },
+    ...(isAdmin ? [{ id: 'wallet', title: 'Wallet & SMS Credits', category: 'Navigation', icon: Wallet, shortcut: 'G $', action: () => onNavigate?.('wallet') }] : []),
     { id: 'settings', title: 'System Settings', category: 'Navigation', icon: Settings, shortcut: 'G S', action: () => onNavigate?.('settings') },
     ...(isAdmin ? [{ id: 'admin', title: 'Admin & System Control Panel', category: 'Navigation', icon: Shield, shortcut: 'G P', action: () => onNavigate?.('admin-panel') }] : []),
 

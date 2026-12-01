@@ -28,18 +28,30 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { getWallet, createWalletOrder, rechargeWallet } from '../api/wallet';
+import { isAdminOrOwner } from '../utils/permissions';
 import { parseCleanBalance, formatCurrency } from '../utils/balance';
 
 export default function WalletPage({ onNavigate }) {
   const { user, updateUser } = useAuth();
+  const canManageWallet = isAdminOrOwner(user);
   const { addToast } = useToast();
   const { confirm } = useConfirm();
+
+  useEffect(() => {
+    if (!canManageWallet) {
+      try {
+        localStorage.removeItem('crm_wallet_balance');
+      } catch {}
+      onNavigate?.('home');
+    }
+  }, [canManageWallet, onNavigate]);
 
   // Organizations
   const [selectedOrg, setSelectedOrg] = useState('Main Organization');
 
   // Balance state
   const [balance, setBalance] = useState(() => {
+    if (!canManageWallet) return 0;
     try {
       const cached = localStorage.getItem('crm_wallet_balance');
       if (cached !== null && cached !== undefined && cached !== '') {
@@ -51,11 +63,12 @@ export default function WalletPage({ onNavigate }) {
 
   // Keep balance in sync if user context updates from external events
   useEffect(() => {
+    if (!canManageWallet) return;
     if (user?.balance !== undefined) {
       const parsed = parseCleanBalance(user.balance);
       setBalance((prev) => (prev === 0 && parsed > 0 ? parsed : prev));
     }
-  }, [user?.balance]);
+  }, [canManageWallet, user?.balance]);
 
   const [freeAiMinutes] = useState(179);
   const [pricesOpen, setPricesOpen] = useState(true);
@@ -97,8 +110,12 @@ export default function WalletPage({ onNavigate }) {
   // Net banking bank selection for gateway tab
   const [selectedBank, setSelectedBank] = useState('hdfc');
 
-  // Fetch real balance and transactions from MongoDB
+  // Fetch real balance and transactions from MongoDB (Admin & Owner only)
   const fetchWalletData = useCallback(async () => {
+    if (!canManageWallet) {
+      setLoadingTransactions(false);
+      return;
+    }
     try {
       setLoadingTransactions(true);
       const res = await getWallet();
@@ -128,7 +145,7 @@ export default function WalletPage({ onNavigate }) {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [user, updateUser]);
+  }, [canManageWallet, user, updateUser]);
 
   useEffect(() => {
     fetchWalletData();
@@ -404,6 +421,27 @@ export default function WalletPage({ onNavigate }) {
 
     addToast(`Exported ${filteredTransactions.length} transactions to CSV statement!`, 'success');
   };
+
+  if (!canManageWallet) {
+    return (
+      <div className="max-w-lg mx-auto my-12 bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-8 text-center shadow-sm">
+        <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-3">
+          <AlertCircle size={24} />
+        </div>
+        <h2 className="text-lg font-bold text-dark-900 dark:text-white mb-1">Access Restricted</h2>
+        <p className="text-xs text-dark-500 dark:text-dark-400 mb-4">
+          Wallet balance and billing management are restricted to Organization Administrators.
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigate?.('home')}
+          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+        >
+          Return to Workspace
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-full">

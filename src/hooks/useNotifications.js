@@ -3,6 +3,8 @@ import { getTodayFollowUps } from '../api/followups';
 import { getUpcomingEvents } from '../api/events';
 import { getLeads } from '../api/leads';
 import { getWhatsAppLogs } from '../api/whatsapp';
+import { useAuth } from '../context/AuthContext';
+import { isAdminOrOwner } from '../utils/permissions';
 import { parseCleanBalance } from '../utils/balance';
 
 const READ_STORAGE_KEY = 'crm_read_notification_ids';
@@ -39,6 +41,8 @@ const saveDismissedIds = (ids) => {
 };
 
 export function useNotifications() {
+  const { user } = useAuth();
+  const canAccessWallet = isAdminOrOwner(user);
   const [notifications, setNotifications] = useState([]);
   const [readIds, setReadIds] = useState(loadReadIds);
   const [dismissedIds, setDismissedIds] = useState(loadDismissedIds);
@@ -46,6 +50,11 @@ export function useNotifications() {
 
   const refresh = useCallback(async () => {
     try {
+      if (!canAccessWallet) {
+        try {
+          localStorage.removeItem('crm_wallet_balance');
+        } catch {}
+      }
       const [followUpData, eventData, leadData, waData] = await Promise.allSettled([
         getTodayFollowUps(),
         getUpcomingEvents(5),
@@ -139,7 +148,9 @@ export function useNotifications() {
               type: 'whatsapp',
               category: 'Communications',
               title: 'WhatsApp Delivery Failed',
-              message: `Message to ${log.customerName || log.recipient || 'recipient'} failed to deliver. Check template and balance.`,
+              message: canAccessWallet
+                ? `Message to ${log.customerName || log.recipient || 'recipient'} failed to deliver. Check template and balance.`
+                : `Message to ${log.customerName || log.recipient || 'recipient'} failed to deliver. Check template configuration.`,
               contactName: log.customerName,
               time: log.createdAt,
               priority: 'urgent',
@@ -149,23 +160,25 @@ export function useNotifications() {
         });
       }
 
-      // 5. Low Wallet Balance Alert
-      try {
-        const savedBal = localStorage.getItem('crm_wallet_balance');
-        const numBal = savedBal !== null ? parseCleanBalance(savedBal) : null;
-        if (numBal !== null && numBal < 50) {
-          items.push({
-            id: 'wallet-low-balance-alert',
-            type: 'wallet',
-            category: 'Billing & Wallet',
-            title: 'Low Wallet Balance',
-            message: `Current balance is ₹${numBal.toFixed(1)}. Top up your wallet to ensure uninterrupted cloud calls and WhatsApp messaging.`,
-            time: new Date().toISOString(),
-            priority: 'urgent',
-            route: 'wallet',
-          });
-        }
-      } catch {}
+      // 5. Low Wallet Balance Alert (Admin & Owner only)
+      if (canAccessWallet) {
+        try {
+          const savedBal = localStorage.getItem('crm_wallet_balance');
+          const numBal = savedBal !== null ? parseCleanBalance(savedBal) : null;
+          if (numBal !== null && numBal < 50) {
+            items.push({
+              id: 'wallet-low-balance-alert',
+              type: 'wallet',
+              category: 'Billing & Wallet',
+              title: 'Low Wallet Balance',
+              message: `Current balance is ₹${numBal.toFixed(1)}. Top up your wallet to ensure uninterrupted cloud calls and WhatsApp messaging.`,
+              time: new Date().toISOString(),
+              priority: 'urgent',
+              route: 'wallet',
+            });
+          }
+        } catch {}
+      }
 
       // 6. Filter out dismissed notifications
       const dismissed = loadDismissedIds();
@@ -178,7 +191,7 @@ export function useNotifications() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canAccessWallet]);
 
   useEffect(() => {
     const timer = setTimeout(refresh, 600);
