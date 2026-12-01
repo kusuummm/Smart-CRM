@@ -16,7 +16,6 @@ const HomeDashboard = lazy(() => import('./pages/HomeDashboard'));
 
 // Dynamic code-split pages (loaded on demand)
 const Teams = lazy(() => import('./pages/Teams'));
-const Insights = lazy(() => import('./pages/Insights'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Customers = lazy(() => import('./pages/Customers'));
 const Contacts = lazy(() => import('./pages/Contacts'));
@@ -509,12 +508,12 @@ function AppLayout() {
       case 'tc-calls':
         return <CallHistory onNavigate={navigateToPage} initialCallType={selectedCallType} />;
 
-      // 4. Reports
+      // 4. Reports & Insights (Unified)
       case 'reports':
         return (isAdmin || manager) ? (
           <AdminPanel targetSection="admin-reports" onNavigate={navigateToPage} />
         ) : (
-          <Reports initialReportId={selectedReportId} onNavigate={navigateToPage} />
+          <Reports initialReportId={selectedReportId} initialTab="activity" onNavigate={navigateToPage} />
         );
 
       // 4.1 Dedicated Report Elements Details Page (No Popups)
@@ -526,13 +525,13 @@ function AppLayout() {
             onBack={() => navigateToPage('reports')}
             onNavigate={navigateToPage}
             staffName={user?.name || 'Kusum Rathore'}
-            period="Oct 09, 2026 – Oct 09, 2026"
+            period="Last 30 Days"
           />
         );
 
-      // 5. Insights (Detailed Call & Customer Breakdowns)
+      // 5. Insights route opens the unified Reports & Insights page on the Insights & Analytics tab
       case 'insights':
-        return <Insights onNavigate={navigateToPage} />;
+        return <Reports initialReportId={selectedReportId} initialTab="insights" onNavigate={navigateToPage} />;
 
       case 'dashboard':
         return <Dashboard onNavigate={navigateWithCustomer} />;

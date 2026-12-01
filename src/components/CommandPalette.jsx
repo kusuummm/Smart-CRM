@@ -49,7 +49,7 @@ export default function CommandPalette({ isOpen, onClose, onNavigate }) {
     { id: 'contacts', title: 'Contacts & Customers', category: 'Navigation', icon: Users, shortcut: 'G C', action: () => onNavigate?.('contacts') },
     { id: 'calls', title: 'Call History & Logs', category: 'Navigation', icon: Phone, shortcut: 'G A', action: () => onNavigate?.('call-history') },
     { id: 'todos', title: 'Tasks & Follow-ups', category: 'Navigation', icon: Clock, shortcut: 'G T', action: () => onNavigate?.('todos') },
-    { id: 'reports', title: 'Caller Reports & Performance', category: 'Navigation', icon: FileText, shortcut: 'G R', action: () => onNavigate?.('reports') },
+    { id: 'reports', title: 'Reports & Insights', category: 'Navigation', icon: FileText, shortcut: 'G R', action: () => onNavigate?.('reports') },
     { id: 'automations', title: 'Workflows & Automations', category: 'Navigation', icon: Sparkles, shortcut: 'G U', action: () => onNavigate?.('automations') },
     ...(isAdmin ? [{ id: 'wallet', title: 'Wallet & SMS Credits', category: 'Navigation', icon: Wallet, shortcut: 'G $', action: () => onNavigate?.('wallet') }] : []),
     { id: 'settings', title: 'System Settings', category: 'Navigation', icon: Settings, shortcut: 'G S', action: () => onNavigate?.('settings') },

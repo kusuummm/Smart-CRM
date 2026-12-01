@@ -12,7 +12,7 @@ const translations = {
     whatsapp: 'WhatsApp',
     emails: 'Emails',
     events: 'Events',
-    reports: 'Reports',
+    reports: 'Reports & Insights',
     search: 'Search',
     adminPanel: 'Admin Panel',
     settings: 'Settings',

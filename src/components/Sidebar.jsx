@@ -122,8 +122,7 @@ export default function Sidebar({
     { id: 'leads', label: 'Leads & Pipeline', icon: TrendingUp },
     { id: 'todos', label: 'To Dos & Tasks', icon: CheckSquare },
     { id: 'call-history', label: 'Call History', icon: Phone },
-    { id: 'reports', label: 'Reports', icon: Clock },
-    { id: 'insights', label: 'Insights', icon: BarChart2 },
+    { id: 'reports', label: 'Reports & Insights', icon: BarChart2 },
 
     { type: 'header', label: 'COMMUNICATIONS' },
     { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare },
@@ -303,6 +302,11 @@ export default function Sidebar({
             (item.id === 'team-members' &&
               (currentPage === 'team' || currentPage === 'teams-members')) ||
             (item.id === 'admin-workload' && currentPage === 'admin-workload') ||
+            (item.id === 'reports' &&
+              (currentPage === 'reports' ||
+                currentPage === 'insights' ||
+                currentPage === 'report-detail' ||
+                currentPage === 'report-details')) ||
             (item.id === 'admin-reports' &&
               (currentPage === 'admin-reports' || (isAdmin && currentPage === 'reports'))) ||
             (item.id === 'admin-audit' && currentPage === 'admin-audit') ||
