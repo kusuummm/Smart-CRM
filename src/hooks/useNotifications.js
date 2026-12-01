@@ -9,6 +9,7 @@ import { parseCleanBalance } from '../utils/balance';
 
 const READ_STORAGE_KEY = 'crm_read_notification_ids';
 const DISMISSED_STORAGE_KEY = 'crm_dismissed_notification_ids';
+const NOTIF_SYNC_EVENT = 'smartcrm:notifications-sync';
 const POLL_INTERVAL_MS = 45000; // refresh every 45s
 const WINDOW_MS = 24 * 60 * 60 * 1000; // "recent" = last 24h
 
@@ -196,48 +197,69 @@ export function useNotifications() {
   useEffect(() => {
     const timer = setTimeout(refresh, 600);
     const interval = setInterval(refresh, POLL_INTERVAL_MS);
+    const syncStateFromStorage = () => {
+      const nextRead = loadReadIds();
+      const nextDismissed = loadDismissedIds();
+      setReadIds(nextRead);
+      setDismissedIds(nextDismissed);
+      setNotifications((prev) => prev.filter((n) => !nextDismissed.has(n.id)));
+    };
+    window.addEventListener(NOTIF_SYNC_EVENT, syncStateFromStorage);
+    window.addEventListener('storage', syncStateFromStorage);
     return () => {
       clearTimeout(timer);
       clearInterval(interval);
+      window.removeEventListener(NOTIF_SYNC_EVENT, syncStateFromStorage);
+      window.removeEventListener('storage', syncStateFromStorage);
     };
   }, [refresh]);
 
-  const markRead = (id) => {
+  const emitSync = () => {
+    try {
+      window.dispatchEvent(new CustomEvent(NOTIF_SYNC_EVENT));
+    } catch {}
+  };
+
+  const markRead = useCallback((id) => {
     setReadIds((prev) => {
       const next = new Set(prev).add(id);
       saveReadIds(next);
       return next;
     });
-  };
+    emitSync();
+  }, []);
 
-  const markUnread = (id) => {
+  const markUnread = useCallback((id) => {
     setReadIds((prev) => {
       const next = new Set(prev);
       next.delete(id);
       saveReadIds(next);
       return next;
     });
-  };
+    emitSync();
+  }, []);
 
-  const markAllRead = () => {
+  const markAllRead = useCallback(() => {
     setReadIds((prev) => {
       const next = new Set(prev);
       notifications.forEach((n) => next.add(n.id));
       saveReadIds(next);
       return next;
     });
-  };
+    emitSync();
+  }, [notifications]);
 
-  const dismissNotification = (id) => {
+  const dismissNotification = useCallback((id) => {
     setDismissedIds((prev) => {
       const next = new Set(prev).add(id);
       saveDismissedIds(next);
       return next;
     });
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
+    emitSync();
+  }, []);
 
-  const clearAll = () => {
+  const clearAll = useCallback(() => {
     setDismissedIds((prev) => {
       const next = new Set(prev);
       notifications.forEach((n) => next.add(n.id));
@@ -245,7 +267,8 @@ export function useNotifications() {
       return next;
     });
     setNotifications([]);
-  };
+    emitSync();
+  }, [notifications]);
 
   const withReadState = notifications.map((n) => ({ ...n, read: readIds.has(n.id) }));
   const unreadCount = withReadState.filter((n) => !n.read).length;

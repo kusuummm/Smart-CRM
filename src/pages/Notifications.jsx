@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Bell,
   BellOff,
@@ -76,6 +76,15 @@ export default function Notifications({ onNavigate }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPriority, setFilterPriority] = useState('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasAutoMarkedRef = useRef(false);
+
+  // Automatically mark all notifications as read once the Notifications Center finishes loading
+  useEffect(() => {
+    if (!loading && !hasAutoMarkedRef.current && rawNotifications.length > 0) {
+      hasAutoMarkedRef.current = true;
+      markAllRead();
+    }
+  }, [loading, rawNotifications.length, markAllRead]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -437,7 +446,7 @@ export default function Notifications({ onNavigate }) {
                       {notif.title}
                     </h4>
                     {!notif.read && (
-                      <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
+                      <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0"></span>
                     )}
                     {getPriorityBadge(notif.priority)}
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-dark-100 dark:bg-dark-700 text-dark-600 dark:text-dark-300">
