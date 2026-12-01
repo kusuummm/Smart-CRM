@@ -313,7 +313,7 @@ export default function WhatsApp({ onNavigate }) {
                 status:
                   l.status === 'read'
                     ? 'read'
-                    : l.status === 'delivered' || l.deliveryMode === 'wa_web' || l.deliveryMode === 'real_whatsapp'
+                    : l.status === 'delivered' || l.deliveryMode === 'wa_web' || l.deliveryMode === 'real_whatsapp' || l.deliveryMode === 'test_mode'
                     ? 'delivered'
                     : l.status === 'failed'
                     ? 'failed'
@@ -460,18 +460,24 @@ export default function WhatsApp({ onNavigate }) {
             prev.map((conv) => {
               const cleanMobile = (conv.phone || '').replace(/\D/g, '').slice(-10);
               const updatedMessages = conv.messages.map((m) => {
-                const matchedLog = freshLogs.find(
-                  (l) =>
-                    (m.id && String(l._id) === String(m.id)) ||
-                    (l.message === m.text && cleanMobile && String(l.phone || '').includes(cleanMobile))
-                );
+                const matchedLog =
+                  freshLogs.find((l) => m.id && String(l._id) === String(m.id)) ||
+                  freshLogs.find(
+                    (l) =>
+                      (!m.id || String(m.id).startsWith('m_')) &&
+                      l.message === m.text &&
+                      cleanMobile &&
+                      String(l.phone || '').includes(cleanMobile)
+                  );
                 if (matchedLog && matchedLog.status) {
                   const targetStatus =
-                    matchedLog.deliveryMode === 'wa_web' || matchedLog.deliveryMode === 'real_whatsapp'
+                    matchedLog.deliveryMode === 'wa_web' ||
+                    matchedLog.deliveryMode === 'real_whatsapp' ||
+                    matchedLog.deliveryMode === 'test_mode'
                       ? 'delivered'
                       : matchedLog.status;
-                  const currentRank = STATUS_RANK[m.status] || 2;
-                  const newRank = STATUS_RANK[targetStatus] || 2;
+                  const currentRank = STATUS_RANK[m.status] ?? 2;
+                  const newRank = STATUS_RANK[targetStatus] ?? 2;
 
                   if (newRank > currentRank) {
                     return {
@@ -579,7 +585,7 @@ export default function WhatsApp({ onNavigate }) {
       sender: 'agent',
       text: trimmed,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'delivered', // Immediate real delivery display
+      status: deviceStatus.connected ? 'delivered' : 'sent',
       deliveryMode: deviceStatus.connected ? 'real_whatsapp' : 'cloud_api',
     };
 
@@ -612,7 +618,16 @@ export default function WhatsApp({ onNavigate }) {
       });
 
       if (res?.success) {
-        addToast(`Message delivered directly to ${activeChat.customerName} via WhatsApp ✓✓`, 'success');
+        const resolvedStatus =
+          res?.status ||
+          res?.log?.status ||
+          (res?.isRealWhatsApp || res?.isTestMode ? 'delivered' : 'sent');
+        addToast(
+          resolvedStatus === 'delivered'
+            ? `Message delivered directly to ${activeChat.customerName} via WhatsApp ✓✓`
+            : `Message sent to ${activeChat.customerName} via Meta WhatsApp ✓`,
+          'success'
+        );
         const deliveredBody = res?.message || trimmed;
         setConversations((prev) =>
           prev.map((c) => {
@@ -624,9 +639,10 @@ export default function WhatsApp({ onNavigate }) {
                   m.id === newMsg.id
                     ? {
                         ...m,
+                        id: res?.log?._id || m.id,
                         text: deliveredBody,
-                        status: res.status === 'sent' ? 'sent' : 'delivered',
-                        deliveryMode: res.deliveredVia || 'real_whatsapp',
+                        status: resolvedStatus,
+                        deliveryMode: res?.deliveredVia || m.deliveryMode,
                       }
                     : m
                 ),
@@ -1072,7 +1088,11 @@ export default function WhatsApp({ onNavigate }) {
                       <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] text-dark-400">
                         {isAgent && (
                           <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/60">
-                            Real WhatsApp
+                            {msg.deliveryMode === 'cloud_api'
+                              ? 'Meta Cloud API'
+                              : msg.deliveryMode === 'test_mode'
+                              ? 'CRM Simulated'
+                              : 'Real WhatsApp'}
                           </span>
                         )}
                         <span>{msg.time}</span>
