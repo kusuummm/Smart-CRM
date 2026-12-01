@@ -54,8 +54,18 @@ export default function ToDos({ onNavigate }) {
   // Follow-up Subcategory Pill Filter
   const [subCategory, setSubCategory] = useState('ALL');
 
-  // Filter States matching screenshot
-  const [taskDueDate, setTaskDueDate] = useState('Sep 29, 2026 – Oct 06, 2026');
+  // Dynamic default task due date range (Today -> +7 days)
+  const defaultDueDateRange = useMemo(() => {
+    const start = new Date();
+    const end = new Date();
+    end.setDate(end.getDate() + 7);
+    const fmt = (d) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    return `${fmt(start)} – ${fmt(end)}`;
+  }, []);
+
+  // Filter States
+  const [taskDueDate, setTaskDueDate] = useState(defaultDueDateRange);
   const [teamName, setTeamName] = useState('Main Team');
   const [taskStatus, setTaskStatus] = useState('Pending');
   const [assignedTo, setAssignedTo] = useState(() => {
@@ -161,13 +171,17 @@ export default function ToDos({ onNavigate }) {
       getLeads({ limit: 100 }).catch(() => ({ leads: [] })),
       getFollowUps({ limit: 200 }).catch(() => ({ followUps: [] })),
       getUpcomingEvents(14).catch(() => ({ events: [] })),
-      getUsers().catch(() => ({ users: [] })),
+      getUsers({ role: 'telecaller' }).catch(() => ({ users: [] })),
       getCustomers({ limit: 100 }).catch(() => ({ customers: [] })),
     ])
       .then(([leadsRes, followUpsRes, eventsRes, usersRes, customersRes]) => {
         setLeads(leadsRes.leads || []);
         setCustomers(customersRes.customers || []);
-        const loadedUsers = (usersRes.users || []).filter(u => u.status === 'active' || u.role === 'telecaller');
+        const EMPLOYEE_ROLES = new Set(['telecaller', 'member', 'lead', 'manager']);
+        const loadedUsers = (usersRes.users || []).filter((u) => {
+          const role = (u.role || '').toLowerCase().trim();
+          return EMPLOYEE_ROLES.has(role) && (u.status === 'active' || role === 'telecaller');
+        });
         setTelecallers(loadedUsers);
 
         if (followUpsRes.followUps) {
@@ -216,9 +230,13 @@ export default function ToDos({ onNavigate }) {
         subCategory === 'ALL' ||
         (f.category && f.category.toUpperCase().includes(subCategory.replace('-', ' '))) ||
         (f.remarks && f.remarks.toUpperCase().includes(subCategory.replace('-', ' ')));
-      return matchStatus && matchSub;
+      const matchAssigned =
+        !assignedTo ||
+        assignedTo === 'Select assigned to' ||
+        (f.assignedTo || '').toLowerCase() === assignedTo.toLowerCase();
+      return matchStatus && matchSub && matchAssigned;
     });
-  }, [followUps, taskStatus, subCategory]);
+  }, [followUps, taskStatus, subCategory, assignedTo]);
 
   const freshLeads = useMemo(() => {
     return leads.filter((l) => l.status === 'new');
@@ -659,8 +677,17 @@ export default function ToDos({ onNavigate }) {
 
           {taskDueDate && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium text-[11px] border border-blue-200 dark:border-blue-900/60">
-              <span>Task due date: 29th Sep 2026 – 6th Oct ...</span>
+              <span>Task due date: {taskDueDate}</span>
               <button onClick={() => setTaskDueDate('')} className="font-bold hover:text-rose-600">
+                ×
+              </button>
+            </span>
+          )}
+
+          {assignedTo && assignedTo !== 'Select assigned to' && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium text-[11px] border border-blue-200 dark:border-blue-900/60">
+              <span>Assigned to: {assignedTo}</span>
+              <button onClick={() => setAssignedTo('Select assigned to')} className="font-bold hover:text-rose-600">
                 ×
               </button>
             </span>
