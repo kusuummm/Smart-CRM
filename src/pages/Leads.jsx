@@ -46,7 +46,7 @@ import { isAdminOrOwner, isManagerOrAbove } from '../utils/permissions';
 import { leadStatuses, leadStatusLabels, statusColors } from '../data/mockData';
 import { getLeads, createLead, updateLeadStatus, deleteLead as deleteLeadRequest } from '../api/leads';
 import { getUsers } from '../api/users';
-import { getCustomers } from '../api/customers';
+import { getCustomers, createCustomer } from '../api/customers';
 import { createMeeting } from '../api/meetings';
 
 // Descriptive follow-up status options with clean SVG icons (no emojis)
@@ -120,8 +120,9 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
     } catch {}
   };
 
-  // Admin-only: Assign Customer to Lead modal state
+  // Assign / Add Lead modal state
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [assignMode, setAssignMode] = useState('existing'); // 'existing' | 'new'
   const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
   const [customersList, setCustomersList] = useState([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
@@ -130,6 +131,10 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
     telecallerId: '',
     status: 'new',
     remark: '',
+    name: '',
+    phone: '',
+    email: '',
+    company: '',
   });
   const [isAssigning, setIsAssigning] = useState(false);
   const [form, setForm] = useState({ status: 'new', remark: '', telecallerId: '' });
@@ -175,15 +180,24 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
       .catch(() => {});
   }, []);
 
-  // Load available customers when Admin opens the assign modal
+  // Load available customers when opening the Assign / Add Lead modal
   const openAssignCustomerModal = async () => {
     setIsAssignModalOpen(true);
     setLoadingCustomers(true);
     try {
       const res = await getCustomers({ limit: 500 });
-      setCustomersList(res.customers || []);
+      const fetched = (res.customers || []).filter((c) => {
+        if (isAdmin) return true;
+        return !c.telecallerId || String(c.telecallerId) === String(user?._id) || c.assignedTelecaller === user?.name;
+      });
+      setCustomersList(fetched);
+      if (fetched.length === 0) {
+        setAssignMode('new');
+      } else {
+        setAssignMode('existing');
+      }
     } catch (err) {
-      addToast('Failed to load customer list for assignment', 'error');
+      addToast('Failed to load customer list', 'error');
     } finally {
       setLoadingCustomers(false);
     }
@@ -358,23 +372,78 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
     });
   }, [filtered]);
 
-  // Admin submit handler: Assign Customer to Lead
+  // Submit handler: Assign Existing Customer or Add New Lead
   const handleAssignCustomerSubmit = async (e) => {
     e.preventDefault();
+    const emptyForm = {
+      customerId: '',
+      telecallerId: '',
+      status: 'new',
+      remark: '',
+      name: '',
+      phone: '',
+      email: '',
+      company: '',
+    };
+
+    if (assignMode === 'new') {
+      const cleanName = assignForm.name.trim();
+      const cleanPhone = assignForm.phone.trim();
+      if (!cleanName || !cleanPhone) {
+        addToast('Please enter both lead name and 10-digit phone number', 'error');
+        return;
+      }
+
+      setIsAssigning(true);
+      try {
+        await createCustomer({
+          name: cleanName,
+          mobile: cleanPhone,
+          phone: cleanPhone,
+          email: assignForm.email.trim() || undefined,
+          company: assignForm.company.trim() || undefined,
+          leadSource: 'Manual',
+          leadStatus: assignForm.status,
+          remarks: assignForm.remark.trim(),
+          ...(isAdmin && assignForm.telecallerId ? { telecallerId: assignForm.telecallerId } : {}),
+        });
+        addToast('New lead created & added to pipeline!', 'success');
+        setIsAssignModalOpen(false);
+        setAssignForm(emptyForm);
+        loadLeads();
+      } catch (err) {
+        addToast(err.response?.data?.message || 'Failed to create lead', 'error');
+      } finally {
+        setIsAssigning(false);
+      }
+      return;
+    }
+
     if (!assignForm.customerId) {
-      addToast('Please select a customer to assign', 'error');
+      addToast('Please select a customer to add to the pipeline', 'error');
       return;
     }
 
     setIsAssigning(true);
     try {
-      const res = await createLead(assignForm);
-      addToast('Customer assigned to lead pipeline & notification emails dispatched!', 'success');
+      const payload = {
+        customerId: assignForm.customerId,
+        status: assignForm.status,
+        remark: assignForm.remark,
+        ...(isAdmin ? { telecallerId: assignForm.telecallerId } : {}),
+      };
+      await createLead(payload);
+      addToast(
+        isAdmin
+          ? 'Customer assigned to lead pipeline & notification emails dispatched!'
+          : 'Lead added to your pipeline & notification emails dispatched!',
+        'success'
+      );
       setIsAssignModalOpen(false);
-      setAssignForm({ customerId: '', telecallerId: '', status: 'new', remark: '' });
+      setAssignForm(emptyForm);
       loadLeads();
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to assign customer to lead', 'error');
+      addToast(err.response?.data?.message || 'Failed to add customer to lead pipeline', 'error');
     } finally {
       setIsAssigning(false);
     }
@@ -1329,22 +1398,51 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
         </div>
       )}
 
-      {/* ADMIN EXCLUSIVE: ASSIGN CUSTOMER TO LEAD MODAL */}
-      {isAdmin && (
-        <Modal
-          isOpen={isAssignModalOpen}
-          onClose={() => setIsAssignModalOpen(false)}
-          title="Assign Customer to Lead Pipeline"
-          size="md"
-        >
-          <form onSubmit={handleAssignCustomerSubmit} className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-blue-900 dark:text-blue-200">
-              <p className="font-bold text-sm">Admin Control: Customer Lead Assignment</p>
-              <p className="mt-0.5 text-blue-800 dark:text-blue-300 leading-relaxed">
-                Only administrators are authorized to assign customer accounts to the lead pipeline. An automated email notification will be sent to both the customer and the assigned lead.
-              </p>
-            </div>
+      {/* ASSIGN / ADD LEAD TO PIPELINE MODAL */}
+      <Modal
+        isOpen={isAssignModalOpen}
+        onClose={() => setIsAssignModalOpen(false)}
+        title={isAdmin ? 'Assign / Add Lead to Pipeline' : 'Add Lead to My Pipeline'}
+        size="md"
+      >
+        <form onSubmit={handleAssignCustomerSubmit} className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-xs text-blue-900 dark:text-blue-200">
+            <p className="font-bold text-sm">
+              {isAdmin ? 'Lead Pipeline Assignment' : 'Add to Your Follow-up Pipeline'}
+            </p>
+            <p className="mt-0.5 text-blue-800 dark:text-blue-300 leading-relaxed">
+              {isAdmin
+                ? 'Select an existing contact or create a new lead and assign them to an employee in the pipeline.'
+                : `Add an unassigned/existing contact or create a new lead directly in your pipeline (${user?.name || 'Employee'}).`}
+            </p>
+          </div>
 
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-dark-100 dark:bg-dark-800 border border-dark-200 dark:border-dark-700">
+            <button
+              type="button"
+              onClick={() => setAssignMode('existing')}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                assignMode === 'existing'
+                  ? 'bg-white dark:bg-dark-900 text-primary-600 dark:text-primary-400 shadow-2xs'
+                  : 'text-dark-600 dark:text-dark-300 hover:text-dark-900 dark:hover:text-white'
+              }`}
+            >
+              Existing Contact
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssignMode('new')}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                assignMode === 'new'
+                  ? 'bg-white dark:bg-dark-900 text-primary-600 dark:text-primary-400 shadow-2xs'
+                  : 'text-dark-600 dark:text-dark-300 hover:text-dark-900 dark:hover:text-white'
+              }`}
+            >
+              + New Lead
+            </button>
+          </div>
+
+          {assignMode === 'existing' ? (
             <div>
               <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
                 Select Customer *
@@ -1369,10 +1467,69 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
                 </select>
               )}
             </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+                    Lead Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={assignForm.name}
+                    onChange={(e) => setAssignForm({ ...assignForm, name: e.target.value })}
+                    placeholder="Enter full name"
+                    className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={assignForm.phone}
+                    onChange={(e) => setAssignForm({ ...assignForm, phone: e.target.value })}
+                    placeholder="10-digit mobile number"
+                    className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={assignForm.email}
+                    onChange={(e) => setAssignForm({ ...assignForm, email: e.target.value })}
+                    placeholder="Optional email address"
+                    className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+                    Business Name
+                  </label>
+                  <input
+                    type="text"
+                    value={assignForm.company}
+                    onChange={(e) => setAssignForm({ ...assignForm, company: e.target.value })}
+                    placeholder="Optional company"
+                    className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
+          {isAdmin && (
             <div>
               <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
-                Assign Member
+                Assign Employee
               </label>
               <select
                 value={assignForm.telecallerId}
@@ -1387,57 +1544,65 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
                 ))}
               </select>
             </div>
+          )}
 
-            <div>
-              <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
-                Initial Follow-up Status
-              </label>
-              <select
-                value={assignForm.status}
-                onChange={(e) => setAssignForm({ ...assignForm, status: e.target.value })}
-                className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
-              >
-                {leadStatuses.map((s) => (
-                  <option key={s} value={s}>
-                    {leadStatusLabels[s] || s.replace('-', ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+              Initial Follow-up Status
+            </label>
+            <select
+              value={assignForm.status}
+              onChange={(e) => setAssignForm({ ...assignForm, status: e.target.value })}
+              className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              {leadStatuses.map((s) => (
+                <option key={s} value={s}>
+                  {leadStatusLabels[s] || s.replace('-', ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <div>
-              <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
-                Follow-up Remark / Instructions
-              </label>
-              <textarea
-                rows={3}
-                value={assignForm.remark}
-                onChange={(e) => setAssignForm({ ...assignForm, remark: e.target.value })}
-                placeholder="Initial follow-up instructions, customer background, or preferences..."
-                className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none text-xs"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-dark-700 dark:text-dark-300 mb-1">
+              Follow-up Remark / Instructions
+            </label>
+            <textarea
+              rows={3}
+              value={assignForm.remark}
+              onChange={(e) => setAssignForm({ ...assignForm, remark: e.target.value })}
+              placeholder="Initial follow-up instructions, customer background, or preferences..."
+              className="w-full px-3 py-2 border border-dark-200 dark:border-dark-700 rounded-lg text-sm bg-white dark:bg-dark-800 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none text-xs"
+            />
+          </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-dark-200 dark:border-dark-700">
-              <button
-                type="button"
-                onClick={() => setIsAssignModalOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-dark-700 bg-dark-100 rounded-lg hover:bg-dark-200 dark:text-gray-300 dark:bg-dark-700 dark:hover:bg-dark-600 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isAssigning}
-                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-bold text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors shadow-xs"
-              >
-                {isAssigning ? <Loader2 size={16} className="animate-spin" /> : <UserPlus size={16} />}
-                <span>{isAssigning ? 'Assigning...' : 'Assign Customer to Lead'}</span>
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
+          <div className="flex justify-end gap-3 pt-3 border-t border-dark-200 dark:border-dark-700">
+            <button
+              type="button"
+              onClick={() => setIsAssignModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-dark-700 bg-dark-100 rounded-lg hover:bg-dark-200 dark:text-gray-300 dark:bg-dark-700 dark:hover:bg-dark-600 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isAssigning}
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-bold text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors shadow-xs"
+            >
+              {isAssigning ? <Loader2 size={16} className="animate-spin" /> : <UserPlus size={16} />}
+              <span>
+                {isAssigning
+                  ? 'Saving...'
+                  : assignMode === 'new'
+                    ? 'Create & Add Lead'
+                    : isAdmin
+                      ? 'Assign Customer to Lead'
+                      : 'Add Lead to Pipeline'}
+              </span>
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* SCHEDULE MEETING MODAL WITH 1-HOUR EMAIL REMINDER */}
       <Modal
