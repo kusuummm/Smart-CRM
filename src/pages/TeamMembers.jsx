@@ -1027,9 +1027,13 @@ export default function TeamMembers({ onNavigate }) {
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 text-xs shadow-2xs">
                   <span className="font-semibold text-dark-500">Period:</span>
-                  <span className="font-bold text-dark-900 dark:text-white">09 Oct 2026</span>
+                  <span className="font-bold text-dark-900 dark:text-white">
+                    {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </span>
                   <span className="text-dark-400">➔</span>
-                  <span className="font-bold text-dark-900 dark:text-white">09 Oct 2026</span>
+                  <span className="font-bold text-dark-900 dark:text-white">
+                    {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </span>
                   <Calendar size={13} className="text-dark-400 ml-1" />
                 </div>
 

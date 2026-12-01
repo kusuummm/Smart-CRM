@@ -109,10 +109,13 @@ export default function Notes({ onNavigate }) {
   // Date Preset Selection
   const handleSelectDatePreset = (preset) => {
     setActivePreset(preset);
-    if (preset === 'today') setDateRangeText('Today (09 Oct 2026)');
+    const now = new Date();
+    const todayFmt = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const monthFmt = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    if (preset === 'today') setDateRangeText(`Today (${todayFmt})`);
     if (preset === '7days') setDateRangeText('Last 7 days');
     if (preset === '30days') setDateRangeText('Last 30 days');
-    if (preset === 'thismonth') setDateRangeText('This month (Oct 2026)');
+    if (preset === 'thismonth') setDateRangeText(`This month (${monthFmt})`);
     setDatePickerOpen(false);
   };
 

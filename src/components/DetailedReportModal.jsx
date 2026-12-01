@@ -28,7 +28,7 @@ export default function DetailedReportModal({
   category = 'all',
   subStatus = 'all',
   staffName = 'Kusum Rathore',
-  period = 'Oct 09, 2026',
+  period = new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
   calls = [],
   onNavigate,
 }) {

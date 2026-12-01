@@ -104,7 +104,8 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   const [selectedAddon, setSelectedAddon] = useState('seat');
 
   // Detail View State: Insights
-  const [insightsPeriod, setInsightsPeriod] = useState('09 Oct 2026 – 09 Oct 2026');
+  const todayLabel = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const [insightsPeriod, setInsightsPeriod] = useState(`${todayLabel} – ${todayLabel}`);
   const [isRefreshingInsights, setIsRefreshingInsights] = useState(false);
   const [staffInsightsOpen, setStaffInsightsOpen] = useState(false);
 

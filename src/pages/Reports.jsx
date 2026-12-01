@@ -87,8 +87,76 @@ export default function Reports({ onNavigate, initialTab = 'activity' }) {
     }
   }, [initialTab]);
 
-  // Period & Refresh State
-  const [period, setPeriod] = useState('Last 30 Days');
+  // Helper: Format local Date -> YYYY-MM-DD and readable label
+  const toYMD = (d) => {
+    const dt = d instanceof Date ? d : new Date(d);
+    if (Number.isNaN(dt.getTime())) return '';
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const formatDisplayDate = (ymd) => {
+    if (!ymd) return '';
+    const [y, m, d] = ymd.split('-').map(Number);
+    if (!y || !m || !d) return ymd;
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    });
+  };
+
+  // Dynamic Period & Refresh State
+  const todayYMD = useMemo(() => toYMD(new Date()), []);
+  const thirtyDaysAgoYMD = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return toYMD(d);
+  }, []);
+
+  const [periodPreset, setPeriodPreset] = useState('30d'); // 'today' | '7d' | '30d' | 'month' | 'all' | 'custom'
+  const [customStartDate, setCustomStartDate] = useState(thirtyDaysAgoYMD);
+  const [customEndDate, setCustomEndDate] = useState(todayYMD);
+  const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
+
+  const activeDateRange = useMemo(() => {
+    const now = new Date();
+    const endYMD = toYMD(now);
+    if (periodPreset === 'today') {
+      return { start: endYMD, end: endYMD, label: `${formatDisplayDate(endYMD)} – ${formatDisplayDate(endYMD)}` };
+    }
+    if (periodPreset === '7d') {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 6);
+      const startYMD = toYMD(s);
+      return { start: startYMD, end: endYMD, label: `${formatDisplayDate(startYMD)} – ${formatDisplayDate(endYMD)}` };
+    }
+    if (periodPreset === '30d') {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 29);
+      const startYMD = toYMD(s);
+      return { start: startYMD, end: endYMD, label: `${formatDisplayDate(startYMD)} – ${formatDisplayDate(endYMD)}` };
+    }
+    if (periodPreset === 'month') {
+      const s = new Date(now.getFullYear(), now.getMonth(), 1);
+      const startYMD = toYMD(s);
+      return { start: startYMD, end: endYMD, label: `${formatDisplayDate(startYMD)} – ${formatDisplayDate(endYMD)}` };
+    }
+    if (periodPreset === 'custom') {
+      const s = customStartDate && customEndDate && customStartDate > customEndDate ? customEndDate : customStartDate;
+      const e = customStartDate && customEndDate && customStartDate > customEndDate ? customStartDate : customEndDate;
+      return {
+        start: s || '',
+        end: e || '',
+        label: s && e ? `${formatDisplayDate(s)} – ${formatDisplayDate(e)}` : 'Custom Range',
+      };
+    }
+    return { start: '', end: '', label: 'All Time' };
+  }, [periodPreset, customStartDate, customEndDate]);
+
+  const period = activeDateRange.label;
   const [refreshing, setRefreshing] = useState(false);
   const [lastSynced, setLastSynced] = useState('Just now');
   const [showStaffLevelInsights, setShowStaffLevelInsights] = useState(false);
@@ -253,17 +321,44 @@ export default function Reports({ onNavigate, initialTab = 'activity' }) {
     loadReportsAndInsights(false);
   }, [loadReportsAndInsights]);
 
-  // Filtered by selected staff
+  // Filtered by selected staff AND active date range
+  const getCallYMD = useCallback(
+    (c) => {
+      if (c.createdAt) {
+        const parsed = toYMD(c.createdAt);
+        if (parsed) return parsed;
+      }
+      if (!c.date || String(c.date).toLowerCase() === 'today') {
+        return todayYMD;
+      }
+      if (/^\d{4}-\d{2}-\d{2}/.test(String(c.date))) {
+        return String(c.date).slice(0, 10);
+      }
+      const parsed = toYMD(c.date);
+      return parsed || todayYMD;
+    },
+    [todayYMD]
+  );
+
   const filteredCalls = useMemo(() => {
-    if (selectedStaffList.length === 0) return calls;
-    return calls.filter((c) =>
-      selectedStaffList.some(
-        (st) =>
-          (c.calledByName || '').toLowerCase().includes(st.toLowerCase()) ||
-          st.toLowerCase().includes((c.calledByName || '').toLowerCase())
-      )
-    );
-  }, [calls, selectedStaffList]);
+    return calls.filter((c) => {
+      const staffMatch =
+        selectedStaffList.length === 0 ||
+        selectedStaffList.some(
+          (st) =>
+            (c.calledByName || '').toLowerCase().includes(st.toLowerCase()) ||
+            st.toLowerCase().includes((c.calledByName || '').toLowerCase())
+        );
+      if (!staffMatch) return false;
+
+      if (activeDateRange.start || activeDateRange.end) {
+        const callYMD = getCallYMD(c);
+        if (activeDateRange.start && callYMD < activeDateRange.start) return false;
+        if (activeDateRange.end && callYMD > activeDateRange.end) return false;
+      }
+      return true;
+    });
+  }, [calls, selectedStaffList, activeDateRange, getCallYMD]);
 
   // Open Dedicated Report Element Details Page (No Popups)
   const handleOpenDetailPage = ({ category, subStatus = 'all', title }) => {
@@ -489,7 +584,10 @@ export default function Reports({ onNavigate, initialTab = 'activity' }) {
 
   const resetFilters = () => {
     setSelectedStaffList(allStaffMembers);
-    setPeriod('Last 30 Days');
+    setPeriodPreset('30d');
+    setCustomStartDate(thirtyDaysAgoYMD);
+    setCustomEndDate(todayYMD);
+    setShowPeriodDropdown(false);
     addToast('Filters reset to default', 'info');
   };
 
@@ -707,23 +805,120 @@ export default function Reports({ onNavigate, initialTab = 'activity' }) {
             )}
           </div>
 
-          {/* PERIOD Input Box */}
-          <div>
+          {/* PERIOD Input Box (Interactive Date Range Selector) */}
+          <div className="relative">
             <label className="block text-dark-400 font-bold uppercase tracking-wider text-[10px] mb-1.5">
               PERIOD
             </label>
-            <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 shadow-2xs min-h-[38px]">
-              <div className="flex items-center gap-2 text-dark-700 dark:text-dark-200 font-medium">
-                <Calendar size={14} className="text-dark-400" />
-                <span>{period}</span>
+            <div
+              onClick={() => {
+                setShowPeriodDropdown(!showPeriodDropdown);
+                setShowStaffDropdown(false);
+              }}
+              className="flex items-center justify-between px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 cursor-pointer shadow-2xs min-h-[38px] hover:border-dark-300 dark:hover:border-dark-600 transition-colors"
+            >
+              <div className="flex items-center gap-2 text-dark-700 dark:text-dark-200 font-medium truncate">
+                <Calendar size={14} className="text-dark-400 shrink-0" />
+                <span className="truncate">{period}</span>
               </div>
-              <button
-                onClick={() => addToast('Period filter reset', 'info')}
-                className="text-dark-400 hover:text-dark-700"
-              >
-                <X size={14} />
-              </button>
+              <div className="flex items-center gap-1 text-dark-400 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPeriodPreset('all');
+                    setShowPeriodDropdown(false);
+                    addToast('Period set to All Time', 'info');
+                  }}
+                  title="Clear date restriction (All Time)"
+                  className="hover:text-dark-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+                <ChevronDown size={14} />
+              </div>
             </div>
+
+            {showPeriodDropdown && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 mt-2 w-full sm:w-80 rounded-2xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 p-3 shadow-2xl z-30 space-y-3"
+              >
+                <div className="text-[11px] font-bold text-dark-400 uppercase px-1">
+                  Select Reporting Period
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'today', label: 'Today' },
+                    { id: '7d', label: 'Last 7 Days' },
+                    { id: '30d', label: 'Last 30 Days' },
+                    { id: 'month', label: 'This Month' },
+                    { id: 'all', label: 'All Time' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setPeriodPreset(opt.id);
+                        setShowPeriodDropdown(false);
+                      }}
+                      className={`px-2.5 py-2 rounded-lg text-left text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                        periodPreset === opt.id
+                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {periodPreset === opt.id && <Check size={13} className="text-blue-600" />}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pt-2.5 border-t border-dark-100 dark:border-dark-700 space-y-2">
+                  <div className="text-[11px] font-bold text-dark-400 uppercase px-1">
+                    Custom Date Range
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-dark-500 mb-1">From</label>
+                      <input
+                        type="date"
+                        value={customStartDate}
+                        max={todayYMD}
+                        onChange={(e) => {
+                          setCustomStartDate(e.target.value);
+                          setPeriodPreset('custom');
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-900 dark:text-white text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-dark-500 mb-1">To</label>
+                      <input
+                        type="date"
+                        value={customEndDate}
+                        max={todayYMD}
+                        onChange={(e) => {
+                          setCustomEndDate(e.target.value);
+                          setPeriodPreset('custom');
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-900 dark:text-white text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeriodPreset('custom');
+                      setShowPeriodDropdown(false);
+                    }}
+                    className="w-full py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Apply Custom Range
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
