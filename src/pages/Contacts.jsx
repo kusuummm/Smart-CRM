@@ -64,7 +64,6 @@ export default function Contacts({ onNavigate }) {
   const [teamFilter, setTeamFilter] = useState('');
   const [leadStageFilter, setLeadStageFilter] = useState('All Stages');
   const [sourceFilter, setSourceFilter] = useState('All Sources');
-  const [cityFilter, setCityFilter] = useState('');
   const [tagsFilter, setTagsFilter] = useState('');
 
   // Dropdown and panel toggles
@@ -122,11 +121,11 @@ export default function Contacts({ onNavigate }) {
   // Customer Call Recordings dictionary
   const [customerRecordings, setCustomerRecordings] = useState({});
 
-  // Modal: Create Contact
+  // Modal: Create Lead
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
 
-  // Form State matching all 4 Create Contact screenshots
+  // Form State for Create Lead
   const initialForm = {
     organization: 'Main Line',
     firstName: '',
@@ -135,13 +134,8 @@ export default function Contacts({ onNavigate }) {
     phone: '',
     email: '',
     website: '',
-    houseNo: '',
-    city: '',
-    address1: '',
-    address2: '',
     source: 'call',
     sourceType: 'call',
-    dealValue: '',
     leadGroup: 'Select lead group',
     businessName: '',
     additionalInfo: '',
@@ -176,7 +170,6 @@ export default function Contacts({ onNavigate }) {
             tags: c.interestedProduct || '-',
             leadStage: c.status || '-',
             source: c.leadSource?.toLowerCase() || 'call',
-            city: c.city || '-',
             assignedTelecaller: c.assignedTelecaller || 'Unassigned',
             team: c.team || '',
             createdAt: c.createdAt || '',
@@ -243,7 +236,6 @@ export default function Contacts({ onNavigate }) {
     if (teamFilter) count++;
     if (leadStageFilter && leadStageFilter !== 'All Stages') count++;
     if (sourceFilter && sourceFilter !== 'All Sources') count++;
-    if (cityFilter.trim()) count++;
     if (tagsFilter.trim()) count++;
     return count;
   }, [
@@ -254,7 +246,6 @@ export default function Contacts({ onNavigate }) {
     teamFilter,
     leadStageFilter,
     sourceFilter,
-    cityFilter,
     tagsFilter,
   ]);
 
@@ -267,22 +258,20 @@ export default function Contacts({ onNavigate }) {
     setTeamFilter('');
     setLeadStageFilter('All Stages');
     setSourceFilter('All Sources');
-    setCityFilter('');
     setTagsFilter('');
   };
 
   // Comprehensive Filtered contacts engine
   const filteredContacts = useMemo(() => {
     return contacts.filter((c) => {
-      // 1. Text Search across name, phone, email, info, city
+      // 1. Text Search across name, phone, email, info
       if (customerSearch.trim()) {
         const q = customerSearch.toLowerCase().trim();
         const nameMatch = c.name && c.name.toLowerCase().includes(q);
         const phoneMatch = c.phone && c.phone.includes(q);
         const emailMatch = c.email && c.email.toLowerCase().includes(q);
         const infoMatch = c.additionalInfo && c.additionalInfo.toLowerCase().includes(q);
-        const cityMatch = c.city && c.city.toLowerCase().includes(q);
-        if (!nameMatch && !phoneMatch && !emailMatch && !infoMatch && !cityMatch) return false;
+        if (!nameMatch && !phoneMatch && !emailMatch && !infoMatch) return false;
       }
 
       // 2. Lead Group filter
@@ -334,19 +323,13 @@ export default function Contacts({ onNavigate }) {
         if (!src.includes(sourceFilter.toLowerCase())) return false;
       }
 
-      // 7. City filter
-      if (cityFilter.trim()) {
-        const city = (c.city || '').toLowerCase();
-        if (!city.includes(cityFilter.toLowerCase().trim())) return false;
-      }
-
-      // 8. Tags filter
+      // 7. Tags filter
       if (tagsFilter.trim()) {
         const tag = (c.tags || '').toLowerCase();
         if (!tag.includes(tagsFilter.toLowerCase().trim())) return false;
       }
 
-      // 9. Created Date filter
+      // 8. Created Date filter
       if (createdDate) {
         if (createdDate.toLowerCase() === 'today') {
           const today = new Date().toDateString();
@@ -383,7 +366,6 @@ export default function Contacts({ onNavigate }) {
     teamFilter,
     leadStageFilter,
     sourceFilter,
-    cityFilter,
     tagsFilter,
     createdDate,
     teams,
@@ -591,14 +573,22 @@ export default function Contacts({ onNavigate }) {
   }, [activeCallContact, activeCallState]);
 
   // Handle Contact Updates & Deletions from ContactDetailView
-  const handleUpdateContact = (updatedContact) => {
-    if (updatedContact?.id && typeof updatedContact.id === 'string' && updatedContact.id.length === 24) {
+  const handleUpdateContact = (updatedContact, options = {}) => {
+    if (
+      !options?.skipApi &&
+      updatedContact?.id &&
+      typeof updatedContact.id === 'string' &&
+      updatedContact.id.length === 24
+    ) {
       updateCustomer(updatedContact.id, {
         name: updatedContact.name,
         mobile: updatedContact.phone,
+        phone: updatedContact.phone,
+        email: updatedContact.email && updatedContact.email !== '-' ? updatedContact.email : undefined,
+        company: updatedContact.company !== undefined ? updatedContact.company : undefined,
+        interestedProduct: updatedContact.tag || updatedContact.tags,
         status: updatedContact.leadStage || updatedContact.status,
         assignedTelecaller: updatedContact.assignedTelecaller,
-        city: updatedContact.city,
       }).catch(() => {});
     }
 
@@ -684,7 +674,9 @@ export default function Contacts({ onNavigate }) {
         phone: cleanPhone,
         email: rawEmail || undefined,
         company: rawCompany || '',
-        city: form.city || 'Delhi',
+        leadSource: form.sourceType || form.source || 'call',
+        interestedProduct: form.leadGroup !== 'Select lead group' ? form.leadGroup : '',
+        status: form.leadStage !== 'Select lead stage' ? form.leadStage : 'New',
         assignedTelecaller: form.assignedTo || (user?.name || 'Unassigned'),
       });
 
@@ -697,9 +689,9 @@ export default function Contacts({ onNavigate }) {
         tags: form.leadGroup !== 'Select lead group' ? form.leadGroup : '-',
         leadStage: form.leadStage !== 'Select lead stage' ? form.leadStage : 'New',
         source: form.sourceType || 'call',
-        city: form.city || '-',
         assignedTelecaller: form.assignedTo || (user?.name || 'Unassigned'),
         createdAt: new Date().toISOString(),
+        rawCustomer: res?.customer,
       };
 
       setContacts((prev) => {
@@ -710,11 +702,11 @@ export default function Contacts({ onNavigate }) {
         return updated;
       });
 
-      addToast(`Contact "${fullName}" created successfully!`, 'success');
+      addToast(`Lead "${fullName}" created successfully!`, 'success');
       setIsCreateModalOpen(false);
       setForm(initialForm);
     } catch (err) {
-      addToast(err.response?.data?.message || err.message || 'Failed to create contact', 'error');
+      addToast(err.response?.data?.message || err.message || 'Failed to create lead', 'error');
     } finally {
       setSavingContact(false);
     }
@@ -1154,7 +1146,7 @@ export default function Contacts({ onNavigate }) {
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
           >
             <Plus size={16} />
-            <span>Create Contact</span>
+            <span>Create Lead</span>
           </button>
 
           <button className="p-2 rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 text-dark-500 hover:bg-dark-50 shadow-2xs">
@@ -1319,7 +1311,7 @@ export default function Contacts({ onNavigate }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             {/* Team Filter */}
             <div>
               <label className="block text-dark-400 font-bold uppercase tracking-wider text-[10px] mb-1">
@@ -1380,20 +1372,6 @@ export default function Contacts({ onNavigate }) {
                 <option value="excel">Excel Import</option>
                 <option value="other">Other</option>
               </select>
-            </div>
-
-            {/* City */}
-            <div>
-              <label className="block text-dark-400 font-bold uppercase tracking-wider text-[10px] mb-1">
-                CITY / LOCATION
-              </label>
-              <input
-                type="text"
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                placeholder="Filter by city..."
-                className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 placeholder:text-dark-400 text-dark-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"
-              />
             </div>
 
             {/* Tags / Interested In */}
@@ -1487,19 +1465,6 @@ export default function Contacts({ onNavigate }) {
               <button
                 type="button"
                 onClick={() => setSourceFilter('All Sources')}
-                className="hover:text-rose-600 font-bold cursor-pointer"
-              >
-                ×
-              </button>
-            </span>
-          )}
-
-          {cityFilter && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-medium text-[11px] border border-blue-200 dark:border-blue-900/60 shadow-2xs">
-              <span>City: {cityFilter}</span>
-              <button
-                type="button"
-                onClick={() => setCityFilter('')}
                 className="hover:text-rose-600 font-bold cursor-pointer"
               >
                 ×
@@ -1793,14 +1758,14 @@ export default function Contacts({ onNavigate }) {
         </div>
       </div>
 
-      {/* 7. CREATE CONTACT MODAL matching all 4 reference screenshots */}
+      {/* 7. CREATE LEAD MODAL */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-dark-900 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-dark-200 dark:border-dark-700 flex items-center justify-between bg-dark-50/50">
               <h2 className="text-base sm:text-lg font-bold text-dark-900 dark:text-white">
-                Create Contact
+                Create Lead
               </h2>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
@@ -1823,10 +1788,10 @@ export default function Contacts({ onNavigate }) {
                 </div>
               </div>
 
-              {/* CONTACT DETAILS Header */}
+              {/* LEAD DETAILS Header */}
               <div className="space-y-3 pt-1">
                 <span className="block font-bold text-dark-400 uppercase tracking-wider text-[10px]">
-                  CONTACT DETAILS
+                  LEAD DETAILS
                 </span>
 
                 {/* First name & Last name */}
@@ -1914,53 +1879,6 @@ export default function Contacts({ onNavigate }) {
                     className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
-
-                {/* Address Section */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block font-semibold mb-1">House no</label>
-                    <input
-                      type="text"
-                      value={form.houseNo}
-                      onChange={(e) => setForm({ ...form, houseNo: e.target.value })}
-                      placeholder="Enter house no"
-                      className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold mb-1">City</label>
-                    <input
-                      type="text"
-                      value={form.city}
-                      onChange={(e) => setForm({ ...form, city: e.target.value })}
-                      placeholder="Enter city"
-                      className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold mb-1">Address line 1</label>
-                    <input
-                      type="text"
-                      value={form.address1}
-                      onChange={(e) => setForm({ ...form, address1: e.target.value })}
-                      placeholder="Enter address line 1"
-                      className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold mb-1">Address line 2</label>
-                    <input
-                      type="text"
-                      value={form.address2}
-                      onChange={(e) => setForm({ ...form, address2: e.target.value })}
-                      placeholder="Enter address line 2"
-                      className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800"
-                    />
-                  </div>
-                </div>
               </div>
 
               {/* LEAD TRACKING Section */}
@@ -1969,7 +1887,7 @@ export default function Contacts({ onNavigate }) {
                   LEAD TRACKING
                 </span>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block font-semibold mb-1">Source</label>
                     <input
@@ -1992,19 +1910,6 @@ export default function Contacts({ onNavigate }) {
                       <option value="whatsapp">whatsapp</option>
                       <option value="referral">referral</option>
                     </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold mb-1">Deal value</label>
-                    <input
-                      type="text"
-                      value={form.dealValue}
-                      onChange={(e) => setForm({ ...form, dealValue: e.target.value })}
-                      placeholder="Enter deal value"
-                      className="w-full px-3 py-2 rounded-xl border border-dark-200 dark:border-dark-700 dark:bg-dark-800"
-                    />
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Lead group</label>
@@ -2812,12 +2717,6 @@ export default function Contacts({ onNavigate }) {
                         <span className="text-dark-400 block">Phone</span>
                         <p className="font-mono font-semibold text-dark-900 dark:text-white mt-0.5">
                           +91 {viewingContact.phone}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-dark-400 block">City</span>
-                        <p className="font-semibold text-dark-900 dark:text-white mt-0.5">
-                          {viewingContact.city || 'Delhi'}
                         </p>
                       </div>
                       <div>

@@ -39,6 +39,54 @@ import { getNotes, createNote, deleteNote } from '../api/notes';
 import { getCalls, createCall, deleteCall } from '../api/callHistory';
 import { updateCustomer, deleteCustomer } from '../api/customers';
 
+function getLocalTodayDateStr() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().split('T')[0];
+}
+
+function to24HourTime(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return '10:00';
+  const trimmed = timeStr.trim();
+  const match12 = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (match12) {
+    let h = parseInt(match12[1], 10);
+    const m = match12[2];
+    const period = match12[3].toUpperCase();
+    if (period === 'PM' && h < 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${m}`;
+  }
+  const match24 = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (match24) {
+    return `${String(parseInt(match24[1], 10)).padStart(2, '0')}:${match24[2]}`;
+  }
+  return '10:00';
+}
+
+function formatTime12h(time24) {
+  if (!time24 || typeof time24 !== 'string') return '10:00 AM';
+  const parts = time24.split(':');
+  if (parts.length < 2) return time24;
+  let h = parseInt(parts[0], 10);
+  const m = parts[1].slice(0, 2);
+  if (Number.isNaN(h)) return time24;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:${m} ${period}`;
+}
+
+function formatFollowUpDisplay(dateStr, time24) {
+  const formattedTime = formatTime12h(time24);
+  if (!dateStr) return formattedTime;
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (!Number.isNaN(parsed.getTime())) {
+    const label = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return `${label}, ${formattedTime}`;
+  }
+  return `${dateStr} ${formattedTime}`.trim();
+}
+
 export default function ContactDetailView({
   contact,
   onBack,
@@ -57,6 +105,23 @@ export default function ContactDetailView({
   const [isEditingTag, setIsEditingTag] = useState(false);
   const [leadOwner, setLeadOwner] = useState(contact?.assignedTelecaller || user?.name || 'Admin');
   const [leadStage, setLeadStage] = useState(contact?.leadStage || contact?.status || 'Select Follow-up Status');
+
+  // Edit Lead Modal state
+  const [isEditContactOpen, setIsEditContactOpen] = useState(false);
+  const [savingEditContact, setSavingEditContact] = useState(false);
+  const [editContactForm, setEditContactForm] = useState({
+    name: contact?.name || '',
+    phone: '',
+    email: '',
+    company: '',
+    tag: '',
+  });
+
+  useEffect(() => {
+    setTag(contact?.tag || contact?.tags || 'call');
+    setLeadOwner(contact?.assignedTelecaller || user?.name || 'Admin');
+    setLeadStage(contact?.leadStage || contact?.status || 'Select Follow-up Status');
+  }, [contact, user?.name]);
 
   // Audio Playback in Recent Calls
   const [playingCallId, setPlayingCallId] = useState(null);
@@ -103,12 +168,14 @@ export default function ContactDetailView({
   const [contactNotes, setContactNotes] = useState([]);
   const [newNoteText, setNewNoteText] = useState('');
 
-  // Follow-up form state
-  const [followUpForm, setFollowUpForm] = useState({
+  // Follow-up form state (separate calendar date + time)
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [followUpForm, setFollowUpForm] = useState(() => ({
     type: 'REMINDER',
+    date: getLocalTodayDateStr(),
+    time: '10:00',
     note: '',
-    date: 'Today, 10:00 AM',
-  });
+  }));
 
   // Tasks state
   const [tasks, setTasks] = useState([]);
@@ -135,14 +202,20 @@ export default function ContactDetailView({
             (f.phone && f.phone.includes(contactPhone))
         );
         if (serverFollowups.length > 0) {
-          const mapped = serverFollowups.map((st) => ({
-            id: st._id,
-            type: st.type || 'REMINDER',
-            date: st.date ? `${st.date} ${st.time || ''}` : 'Today',
-            note: st.remarks || st.nextFollowUp || 'Follow-up task',
-            createdAgo: 'From CRM database',
-            completed: st.status === 'completed',
-          }));
+          const mapped = serverFollowups.map((st) => {
+            const normalizedTime = to24HourTime(st.time || '10:00');
+            const rawDate = st.date || getLocalTodayDateStr();
+            return {
+              id: st._id,
+              type: st.type || 'REMINDER',
+              date: formatFollowUpDisplay(rawDate, normalizedTime),
+              rawDate,
+              rawTime: normalizedTime,
+              note: st.remarks || st.nextFollowUp || 'Follow-up task',
+              createdAgo: 'From CRM database',
+              completed: st.status === 'completed',
+            };
+          });
           setTasks((prev) => {
             const existingIds = new Set(prev.map((p) => p.id));
             const newOnes = mapped.filter((m) => !existingIds.has(m.id));
@@ -367,35 +440,213 @@ export default function ContactDetailView({
     addToast('Task deleted', 'info');
   };
 
-  // Add Follow-up Task
+  // Open Edit Lead Modal
+  const openEditContactModal = () => {
+    const rawCompany =
+      contact?.rawCustomer?.company ||
+      (contact?.additionalInfo && contact.additionalInfo !== '-' ? contact.additionalInfo.split(' • ')[0] : '');
+    setEditContactForm({
+      name: contact?.name || '',
+      phone: contactPhone || contact?.phone || '',
+      email: contact?.email && contact.email !== '-' ? contact.email : '',
+      company: rawCompany || '',
+      tag: tag && tag !== '-' ? tag : '',
+    });
+    setIsEditContactOpen(true);
+  };
+
+  // Save Edited Lead Details
+  const handleSaveEditContact = async (e) => {
+    e.preventDefault();
+    const cleanName = editContactForm.name.trim();
+    const cleanPhone = editContactForm.phone.trim().replace(/\D/g, '').slice(-10);
+    const cleanEmail = editContactForm.email.trim().toLowerCase();
+    const cleanCompany = editContactForm.company.trim();
+    const cleanTag = editContactForm.tag.trim() || '-';
+
+    if (!cleanName) {
+      addToast('Name is required', 'error');
+      return;
+    }
+    if (!cleanPhone || cleanPhone.length < 10) {
+      addToast('Please enter a valid 10-digit phone number', 'error');
+      return;
+    }
+
+    setSavingEditContact(true);
+    try {
+      if (contact?.id && typeof contact.id === 'string' && contact.id.length === 24) {
+        await updateCustomer(contact.id, {
+          name: cleanName,
+          mobile: cleanPhone,
+          phone: cleanPhone,
+          email: cleanEmail || undefined,
+          company: cleanCompany,
+          interestedProduct: cleanTag === '-' ? '' : cleanTag,
+        });
+      }
+
+      setTag(cleanTag);
+      onUpdateContact?.(
+        {
+          ...contact,
+          name: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail || '-',
+          additionalInfo: cleanCompany || '-',
+          company: cleanCompany,
+          tag: cleanTag,
+          tags: cleanTag,
+          rawCustomer: contact?.rawCustomer
+            ? {
+                ...contact.rawCustomer,
+                name: cleanName,
+                mobile: cleanPhone,
+                phone: cleanPhone,
+                email: cleanEmail || '',
+                company: cleanCompany,
+                interestedProduct: cleanTag === '-' ? '' : cleanTag,
+              }
+            : undefined,
+        },
+        { skipApi: true }
+      );
+
+      setIsEditContactOpen(false);
+      addToast('Lead details updated successfully!', 'success');
+    } catch (err) {
+      addToast(err.response?.data?.message || err.message || 'Failed to update lead', 'error');
+    } finally {
+      setSavingEditContact(false);
+    }
+  };
+
+  // Open Follow-Up Modal (Add vs Edit)
+  const openAddFollowUpModal = () => {
+    setEditingTaskId(null);
+    setFollowUpForm({
+      type: 'REMINDER',
+      date: getLocalTodayDateStr(),
+      time: '10:00',
+      note: '',
+    });
+    setIsAddFollowUpOpen(true);
+  };
+
+  const openEditFollowUpModal = (task) => {
+    setEditingTaskId(task.id);
+    setFollowUpForm({
+      type: task.type || 'REMINDER',
+      date: task.rawDate || getLocalTodayDateStr(),
+      time: to24HourTime(task.rawTime || task.date || '10:00'),
+      note: task.note || '',
+    });
+    setIsAddFollowUpOpen(true);
+  };
+
+  // Add or Update Follow-up Task
   const handleAddFollowUp = async (e) => {
     e.preventDefault();
+    if (!followUpForm.date) {
+      addToast('Please select a due date', 'error');
+      return;
+    }
+    if (!followUpForm.time) {
+      addToast('Please select a due time', 'error');
+      return;
+    }
     if (!followUpForm.note.trim()) {
       addToast('Please enter a note for the follow up', 'error');
       return;
     }
 
-    const newId = `task_${Date.now()}`;
+    const chosenDate = followUpForm.date;
+    const chosenTime24 = followUpForm.time;
+    const chosenTimeDisplay = formatTime12h(chosenTime24);
+    const displayDateTime = formatFollowUpDisplay(chosenDate, chosenTime24);
+    const trimmedNote = followUpForm.note.trim();
+
+    if (editingTaskId) {
+      try {
+        if (typeof editingTaskId === 'string' && editingTaskId.length === 24) {
+          await updateFollowUp(editingTaskId, {
+            type: followUpForm.type,
+            date: chosenDate,
+            time: chosenTimeDisplay,
+            remarks: trimmedNote,
+            nextFollowUp: chosenDate,
+          }).catch(() => {});
+        }
+      } catch {}
+
+      const updated = tasks.map((t) =>
+        t.id === editingTaskId
+          ? {
+              ...t,
+              type: followUpForm.type,
+              date: displayDateTime,
+              rawDate: chosenDate,
+              rawTime: chosenTime24,
+              note: trimmedNote,
+            }
+          : t
+      );
+      setTasks(updated);
+      try {
+        localStorage.setItem(`smartcrm_tasks_${contactStorageKey}`, JSON.stringify(updated));
+        const globalTasks = JSON.parse(localStorage.getItem('smartcrm_all_tasks') || '[]');
+        localStorage.setItem(
+          'smartcrm_all_tasks',
+          JSON.stringify(
+            globalTasks.map((gt) =>
+              gt._id === editingTaskId
+                ? {
+                    ...gt,
+                    type: followUpForm.type,
+                    category: followUpForm.type,
+                    date: chosenDate,
+                    time: chosenTimeDisplay,
+                    remarks: trimmedNote,
+                  }
+                : gt
+            )
+          )
+        );
+      } catch {}
+
+      setIsAddFollowUpOpen(false);
+      setEditingTaskId(null);
+      addToast('Follow up task updated!', 'success');
+      return;
+    }
+
+    let createdId = `task_${Date.now()}`;
+    try {
+      if (contact?.id && contact.id.length === 24) {
+        const res = await createFollowUp({
+          customerId: contact.id,
+          type: followUpForm.type,
+          date: chosenDate,
+          time: chosenTimeDisplay,
+          remarks: `[${followUpForm.type}] ${trimmedNote}`,
+          nextFollowUp: chosenDate,
+        }).catch(() => null);
+        if (res?.followUp?._id) {
+          createdId = res.followUp._id;
+        }
+      }
+    } catch {}
+
     const created = {
-      id: newId,
+      id: createdId,
       type: followUpForm.type,
-      date: followUpForm.date || 'Today, 05:00 PM',
-      note: followUpForm.note.trim(),
+      date: displayDateTime,
+      rawDate: chosenDate,
+      rawTime: chosenTime24,
+      note: trimmedNote,
       createdAgo: 'Just now',
       completed: false,
     };
-
-    try {
-      if (contact?.id && contact.id.length === 24) {
-        await createFollowUp({
-          customerId: contact.id,
-          date: new Date().toISOString().split('T')[0],
-          time: '05:00 PM',
-          remarks: `[${followUpForm.type}] ${followUpForm.note.trim()}`,
-          nextFollowUp: followUpForm.date,
-        }).catch(() => {});
-      }
-    } catch {}
 
     const updated = [created, ...tasks];
     setTasks(updated);
@@ -406,14 +657,15 @@ export default function ContactDetailView({
         'smartcrm_all_tasks',
         JSON.stringify([
           {
-            _id: newId,
+            _id: createdId,
             customerId: contact?.id,
             customerName: contactName,
             phone: contactPhone,
             type: followUpForm.type,
             category: followUpForm.type,
-            date: followUpForm.date || 'Today, 05:00 PM',
-            remarks: followUpForm.note.trim(),
+            date: chosenDate,
+            time: chosenTimeDisplay,
+            remarks: trimmedNote,
             status: 'pending',
             assignedTo: leadOwner || user?.name || 'Agent',
             createdAt: new Date().toISOString(),
@@ -424,7 +676,12 @@ export default function ContactDetailView({
     } catch {}
 
     setIsAddFollowUpOpen(false);
-    setFollowUpForm({ type: 'REMINDER', note: '', date: 'Today, 05:00 PM' });
+    setFollowUpForm({
+      type: 'REMINDER',
+      date: getLocalTodayDateStr(),
+      time: '10:00',
+      note: '',
+    });
     addToast('Follow up task added successfully!', 'success');
   };
 
@@ -741,20 +998,9 @@ export default function ContactDetailView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const newTag = window.prompt('Edit Tag / Remarks:', tag);
-                    if (newTag && newTag.trim()) {
-                      const trimmed = newTag.trim();
-                      setTag(trimmed);
-                      if (contact?.id && contact.id.length === 24) {
-                        updateCustomer(contact.id, { tags: trimmed, interestedProduct: trimmed }).catch(() => {});
-                      }
-                      onUpdateContact?.({ ...contact, tag: trimmed, tags: trimmed });
-                      addToast(`Tag updated to "${trimmed}"`, 'success');
-                    }
-                  }}
+                  onClick={openEditContactModal}
                   className="p-1 text-dark-500 hover:text-dark-800 dark:hover:text-dark-200 cursor-pointer"
-                  title="Edit Contact"
+                  title="Edit Lead"
                 >
                   <Pencil size={15} />
                 </button>
@@ -811,7 +1057,7 @@ export default function ContactDetailView({
                         addToast(`Tag updated to "${tag}"`, 'success');
                       }
                     }}
-                    className="w-16 bg-transparent outline-none font-inter font-normal"
+                    className="min-w-[80px] w-28 bg-transparent outline-none font-inter font-normal"
                     autoFocus
                   />
                 ) : (
@@ -820,11 +1066,25 @@ export default function ContactDetailView({
               </div>
               <button
                 type="button"
-                onClick={() => setIsEditingTag(!isEditingTag)}
+                onMouseDown={(e) => {
+                  if (isEditingTag) e.preventDefault();
+                }}
+                onClick={() => {
+                  if (isEditingTag) {
+                    setIsEditingTag(false);
+                    if (contact?.id && contact.id.length === 24) {
+                      updateCustomer(contact.id, { tags: tag, interestedProduct: tag }).catch(() => {});
+                    }
+                    onUpdateContact?.({ ...contact, tag, tags: tag });
+                    addToast(`Tag updated to "${tag}"`, 'success');
+                  } else {
+                    setIsEditingTag(true);
+                  }
+                }}
                 className="p-1 rounded border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.45)] hover:text-[#1890ff] bg-white dark:bg-dark-800 cursor-pointer transition-colors"
-                title="Edit Tag"
+                title={isEditingTag ? 'Save Tag' : 'Edit Tag'}
               >
-                <Pencil size={12} />
+                {isEditingTag ? <Check size={12} className="text-emerald-600" /> : <Pencil size={12} />}
               </button>
             </div>
 
@@ -959,7 +1219,7 @@ export default function ContactDetailView({
               </span>
               <button
                 type="button"
-                onClick={() => setIsAddFollowUpOpen(true)}
+                onClick={openAddFollowUpModal}
                 className="font-normal text-[13px] text-[#1890ff] hover:underline cursor-pointer"
               >
                 Add Follow Up
@@ -991,7 +1251,7 @@ export default function ContactDetailView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setIsAddFollowUpOpen(true)}
+                        onClick={() => openEditFollowUpModal(task)}
                         className="hover:text-[#1890ff] p-0.5 cursor-pointer text-[rgba(0,0,0,0.45)] dark:text-dark-400"
                         title="Edit Task"
                       >
@@ -1126,18 +1386,23 @@ export default function ContactDetailView({
         </>
       )}
 
-      {/* Modal: Add Follow Up Task */}
+      {/* Modal: Add / Edit Follow Up Task */}
       {isAddFollowUpOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in">
           <form
             onSubmit={handleAddFollowUp}
-            className="bg-white dark:bg-dark-800 rounded-lg max-w-sm w-full border border-[#d9d9d9] dark:border-dark-700 p-6 shadow-xl space-y-4"
+            className="bg-white dark:bg-dark-800 rounded-lg max-w-md w-full border border-[#d9d9d9] dark:border-dark-700 p-6 shadow-xl space-y-4"
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#f0f0f0] dark:border-dark-700">
-              <h3 className="text-[16px] font-semibold text-[rgba(0,0,0,0.88)] dark:text-white">Add Follow Up</h3>
+              <h3 className="text-[16px] font-semibold text-[rgba(0,0,0,0.88)] dark:text-white">
+                {editingTaskId ? 'Edit Follow Up' : 'Add Follow Up'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setIsAddFollowUpOpen(false)}
+                onClick={() => {
+                  setIsAddFollowUpOpen(false);
+                  setEditingTaskId(null);
+                }}
                 className="text-[rgba(0,0,0,0.45)] hover:text-[rgba(0,0,0,0.88)] transition-colors cursor-pointer"
               >
                 <X size={16} />
@@ -1160,17 +1425,56 @@ export default function ContactDetailView({
               </select>
             </div>
 
-            <div>
-              <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
-                Due Date &amp; Time
-              </label>
-              <input
-                type="text"
-                value={followUpForm.date}
-                onChange={(e) => setFollowUpForm({ ...followUpForm, date: e.target.value })}
-                placeholder="e.g. 26 MAR 01:09 PM"
-                className="w-full px-3 py-2 text-[14px] font-normal rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300">
+                    Due Date *
+                  </label>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setFollowUpForm((p) => ({ ...p, date: getLocalTodayDateStr() }))}
+                      className="text-[#1890ff] hover:underline font-medium cursor-pointer"
+                    >
+                      Today
+                    </button>
+                    <span className="text-dark-300">•</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date(Date.now() + 86400000);
+                        const offsetMs = d.getTimezoneOffset() * 60000;
+                        const tmrw = new Date(d.getTime() - offsetMs).toISOString().split('T')[0];
+                        setFollowUpForm((p) => ({ ...p, date: tmrw }));
+                      }}
+                      className="text-[#1890ff] hover:underline font-medium cursor-pointer"
+                    >
+                      Tomorrow
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="date"
+                  required
+                  value={followUpForm.date}
+                  onChange={(e) => setFollowUpForm({ ...followUpForm, date: e.target.value })}
+                  className="w-full px-3 py-2 text-[14px] font-normal rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Due Time *
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={followUpForm.time}
+                  onChange={(e) => setFollowUpForm({ ...followUpForm, time: e.target.value })}
+                  className="w-full px-3 py-2 text-[14px] font-normal rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff] cursor-pointer"
+                />
+              </div>
             </div>
 
             <div>
@@ -1191,7 +1495,10 @@ export default function ContactDetailView({
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setIsAddFollowUpOpen(false)}
+                onClick={() => {
+                  setIsAddFollowUpOpen(false);
+                  setEditingTaskId(null);
+                }}
                 className="px-3.5 py-1.5 text-[14px] font-normal rounded-md border border-[#d9d9d9] dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 cursor-pointer text-[rgba(0,0,0,0.88)] dark:text-dark-200"
               >
                 Cancel
@@ -1200,7 +1507,116 @@ export default function ContactDetailView({
                 type="submit"
                 className="px-4 py-1.5 text-[14px] font-normal text-white bg-[#1890ff] hover:bg-[#40a9ff] rounded-md shadow-xs cursor-pointer font-inter"
               >
-                Add Task
+                {editingTaskId ? 'Update Task' : 'Add Task'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Edit Lead Details */}
+      {isEditContactOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in">
+          <form
+            onSubmit={handleSaveEditContact}
+            className="bg-white dark:bg-dark-800 rounded-lg max-w-md w-full border border-[#d9d9d9] dark:border-dark-700 p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#f0f0f0] dark:border-dark-700">
+              <h3 className="text-[16px] font-semibold text-[rgba(0,0,0,0.88)] dark:text-white">
+                Edit Lead Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsEditContactOpen(false)}
+                className="text-[rgba(0,0,0,0.45)] hover:text-[rgba(0,0,0,0.88)] transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editContactForm.name}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, name: e.target.value })}
+                  placeholder="Enter full name"
+                  className="w-full px-3 py-2 text-[14px] rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={editContactForm.phone}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, phone: e.target.value })}
+                  placeholder="Enter 10-digit phone number"
+                  className="w-full px-3 py-2 text-[14px] rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  value={editContactForm.email}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, email: e.target.value })}
+                  placeholder="Enter email address"
+                  className="w-full px-3 py-2 text-[14px] rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Business / Company Name
+                </label>
+                <input
+                  type="text"
+                  value={editContactForm.company}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, company: e.target.value })}
+                  placeholder="Enter business name"
+                  className="w-full px-3 py-2 text-[14px] rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-normal text-[rgba(0,0,0,0.65)] dark:text-dark-300 mb-1">
+                  Tag / Remarks
+                </label>
+                <input
+                  type="text"
+                  value={editContactForm.tag}
+                  onChange={(e) => setEditContactForm({ ...editContactForm, tag: e.target.value })}
+                  placeholder="Enter tag or remarks"
+                  className="w-full px-3 py-2 text-[14px] rounded-md bg-white dark:bg-dark-900 border border-[#d9d9d9] dark:border-dark-700 text-[rgba(0,0,0,0.88)] dark:text-white focus:outline-none focus:border-[#1890ff]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsEditContactOpen(false)}
+                className="px-3.5 py-1.5 text-[14px] font-normal rounded-md border border-[#d9d9d9] dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 cursor-pointer text-[rgba(0,0,0,0.88)] dark:text-dark-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditContact}
+                className="px-4 py-1.5 text-[14px] font-normal text-white bg-[#1890ff] hover:bg-[#40a9ff] disabled:opacity-60 rounded-md shadow-xs cursor-pointer font-inter"
+              >
+                {savingEditContact ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </form>
