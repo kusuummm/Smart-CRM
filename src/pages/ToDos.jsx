@@ -175,12 +175,39 @@ export default function ToDos({ onNavigate }) {
       getCustomers({ limit: 100 }).catch(() => ({ customers: [] })),
     ])
       .then(([leadsRes, followUpsRes, eventsRes, usersRes, customersRes]) => {
-        setLeads(leadsRes.leads || []);
-        setCustomers(customersRes.customers || []);
-        const EMPLOYEE_ROLES = new Set(['telecaller', 'member', 'lead', 'manager']);
+        const fetchedLeads = leadsRes.leads || [];
+        const fetchedCustomers = customersRes.customers || [];
+        setLeads(fetchedLeads);
+        setCustomers(fetchedCustomers);
+
+        // Exclude customer / lead names & emails so only team employees appear in Assigned To
+        const excludedNames = new Set();
+        const excludedEmails = new Set();
+        fetchedLeads.forEach((l) => {
+          const n = (l.customerName || l.name || '').toLowerCase().trim();
+          const e = (l.email || l.customerId?.email || '').toLowerCase().trim();
+          if (n) excludedNames.add(n);
+          if (e) excludedEmails.add(e);
+        });
+        fetchedCustomers.forEach((c) => {
+          const n = (c.name || '').toLowerCase().trim();
+          const e = (c.email || '').toLowerCase().trim();
+          if (n) excludedNames.add(n);
+          if (e) excludedEmails.add(e);
+        });
+
+        // Allow only active Telecaller / Member employee roles
+        const EMPLOYEE_ROLES = new Set(['telecaller', 'member']);
+        const currentUserId = user?._id ? String(user._id) : '';
         const loadedUsers = (usersRes.users || []).filter((u) => {
           const role = (u.role || '').toLowerCase().trim();
-          return EMPLOYEE_ROLES.has(role) && (u.status === 'active' || role === 'telecaller');
+          if (!EMPLOYEE_ROLES.has(role) || u.status !== 'active') return false;
+          if (currentUserId && String(u._id) === currentUserId) return true;
+          const nameLower = (u.name || '').toLowerCase().trim();
+          const emailLower = (u.email || '').toLowerCase().trim();
+          if (nameLower && excludedNames.has(nameLower)) return false;
+          if (emailLower && excludedEmails.has(emailLower)) return false;
+          return true;
         });
         setTelecallers(loadedUsers);
 
