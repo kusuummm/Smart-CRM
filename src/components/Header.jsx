@@ -242,6 +242,89 @@ export default function Header({
             </span>
           );
         })()}
+
+        {/* Notifications Icon Button (Left Side) - Opens Dedicated Notifications Page */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              setShowNotifications(false);
+              setShowSettings(false);
+              setShowProfile(false);
+              if (unreadCount > 0) {
+                markAllRead();
+              }
+              if (onNavigate) {
+                onNavigate('notifications');
+              }
+            }}
+            className={`p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[#182647] transition-colors cursor-pointer relative ${
+              currentPage === 'notifications' ? 'bg-[#182647] text-white ring-1 ring-sky-400' : ''
+            }`}
+            title="Open Notifications Center"
+          >
+            <Bell size={18} />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {showNotifications && (
+            <div className="absolute left-0 mt-2 w-[340px] sm:w-[380px] bg-white dark:bg-dark-800 rounded-xl shadow-2xl border border-dark-200 dark:border-dark-700 z-50 overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-dark-200 dark:border-dark-700 flex items-center justify-between bg-dark-50/50 dark:bg-dark-900/30">
+                <h3 className="text-sm font-semibold text-dark-900 dark:text-white">
+                  Notifications
+                </h3>
+                <span className="text-xs text-dark-500">{unreadCount} unread</span>
+              </div>
+              <div className="max-h-[300px] overflow-y-auto">
+                {notifLoading ? (
+                  <div className="flex items-center justify-center py-8 text-dark-400">
+                    <Loader2 className="animate-spin mr-2" size={16} />
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-dark-400">
+                    You're all caught up - no new alerts.
+                  </div>
+                ) : (
+                  notifications.map((notif) => (
+                    <div
+                      key={notif.id}
+                      onClick={() => handleNotifClick(notif)}
+                      className={`px-4 py-2.5 hover:bg-dark-50 dark:hover:bg-dark-700 cursor-pointer border-b border-dark-100 dark:border-dark-700/50 flex gap-2.5 ${
+                        !notif.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                      }`}
+                    >
+                      <div className="shrink-0">{getNotifIcon(notif.type)}</div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-dark-900 dark:text-white truncate">
+                          {notif.title}
+                        </p>
+                        <p className="text-[11px] text-dark-500 truncate">{notif.message}</p>
+                        <p className="text-[10px] text-dark-400 mt-0.5">{timeAgo(notif.time)}</p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="px-3 py-2 border-t border-dark-200 dark:border-dark-700 flex justify-between items-center text-xs">
+                <button onClick={markAllRead} className="text-dark-500 hover:text-dark-800 dark:hover:text-dark-200 cursor-pointer">
+                  Mark all as read
+                </button>
+                <button
+                  onClick={() => {
+                    setShowNotifications(false);
+                    onNavigate?.('call-history');
+                  }}
+                  className="text-blue-600 font-medium hover:underline"
+                >
+                  View Activity
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Center Section: Command Palette Trigger (Ctrl + K) */}
@@ -318,97 +401,6 @@ export default function Header({
           </div>
         </div>
 
-        {/* Logout Button */}
-        <button
-          onClick={onLogout}
-          className="px-3.5 py-1.5 text-xs sm:text-sm font-bold text-slate-100 border border-[#3b5488] bg-[#182647] rounded-lg hover:bg-red-950/40 hover:text-red-300 hover:border-red-500/50 transition-colors cursor-pointer"
-        >
-          Logout
-        </button>
-
-        {/* Notifications Icon Button - Opens Dedicated Notifications Page */}
-        <div className="relative">
-          <button
-            onClick={() => {
-              setShowNotifications(false);
-              setShowSettings(false);
-              setShowProfile(false);
-              if (unreadCount > 0) {
-                markAllRead();
-              }
-              if (onNavigate) {
-                onNavigate('notifications');
-              }
-            }}
-            className={`p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[#182647] transition-colors cursor-pointer relative ${
-              currentPage === 'notifications' ? 'bg-[#182647] text-white ring-1 ring-sky-400' : ''
-            }`}
-            title="Open Notifications Center"
-          >
-            <Bell size={18} />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
-          </button>
-
-          {showNotifications && (
-            <div className="absolute right-0 mt-2 w-[340px] sm:w-[380px] bg-white dark:bg-dark-800 rounded-xl shadow-2xl border border-dark-200 dark:border-dark-700 z-50 overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-dark-200 dark:border-dark-700 flex items-center justify-between bg-dark-50/50 dark:bg-dark-900/30">
-                <h3 className="text-sm font-semibold text-dark-900 dark:text-white">
-                  Notifications
-                </h3>
-                <span className="text-xs text-dark-500">{unreadCount} unread</span>
-              </div>
-              <div className="max-h-[300px] overflow-y-auto">
-                {notifLoading ? (
-                  <div className="flex items-center justify-center py-8 text-dark-400">
-                    <Loader2 className="animate-spin mr-2" size={16} />
-                  </div>
-                ) : notifications.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-dark-400">
-                    You're all caught up - no new alerts.
-                  </div>
-                ) : (
-                  notifications.map((notif) => (
-                    <div
-                      key={notif.id}
-                      onClick={() => handleNotifClick(notif)}
-                      className={`px-4 py-2.5 hover:bg-dark-50 dark:hover:bg-dark-700 cursor-pointer border-b border-dark-100 dark:border-dark-700/50 flex gap-2.5 ${
-                        !notif.read ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
-                      }`}
-                    >
-                      <div className="shrink-0">{getNotifIcon(notif.type)}</div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-dark-900 dark:text-white truncate">
-                          {notif.title}
-                        </p>
-                        <p className="text-[11px] text-dark-500 truncate">{notif.message}</p>
-                        <p className="text-[10px] text-dark-400 mt-0.5">{timeAgo(notif.time)}</p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="px-3 py-2 border-t border-dark-200 dark:border-dark-700 flex justify-between items-center text-xs">
-                <button onClick={markAllRead} className="text-dark-500 hover:text-dark-800 dark:hover:text-dark-200 cursor-pointer">
-                  Mark all as read
-                </button>
-                <button
-                  onClick={() => {
-                    setShowNotifications(false);
-                    onNavigate?.('call-history');
-                  }}
-                  className="text-blue-600 font-medium hover:underline"
-                >
-                  View Activity
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* Quick Settings Icon */}
         <div className="relative" ref={settingsRef}>
           <button
@@ -442,6 +434,16 @@ export default function Header({
               >
                 <Settings size={16} />
                 <span>All Settings</span>
+              </button>
+              <button
+                onClick={() => {
+                  setShowSettings(false);
+                  onLogout?.();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+              >
+                <LogOut size={16} />
+                <span>Sign Out</span>
               </button>
             </div>
           )}
