@@ -172,6 +172,7 @@ export default function Sidebar({
     { id: 'admin-reports', label: 'Lead Progress Reports', icon: BarChart2 },
     { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
     { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
+    { id: 'admin-system', label: 'System Diagnostics', icon: Database },
 
     { type: 'header', label: 'ORGANIZATION & TOOLS' },
     { id: 'teams', label: 'Teams', icon: Users },
@@ -310,6 +311,7 @@ export default function Sidebar({
             (item.id === 'admin-reports' &&
               (currentPage === 'admin-reports' || (isAdmin && currentPage === 'reports'))) ||
             (item.id === 'admin-audit' && currentPage === 'admin-audit') ||
+            (item.id === 'admin-system' && currentPage.startsWith('admin-system')) ||
             (item.id === 'plans-billing' &&
               (currentPage === 'plans' || currentPage === 'billing'));
 
