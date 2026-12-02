@@ -696,7 +696,7 @@ function AppLayout() {
 
         <main
           className={`flex-1 min-w-0 max-w-full transition-[margin] duration-300 ease-in-out ml-0 ${
-            currentPage === 'whatsapp'
+            currentPage === 'whatsapp' || currentPage === 'admin-users'
               ? 'p-2 sm:p-3 lg:p-3.5 h-[calc(100vh-4rem)] overflow-hidden'
               : 'p-3 sm:p-5 lg:p-6 overflow-x-hidden'
           } ${

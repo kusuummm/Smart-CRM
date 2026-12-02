@@ -1275,8 +1275,16 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     addToast('User roster exported to CSV!', 'success');
   };
 
+  const isUsersViewport = currentView === 'admin-users' || currentView === 'users';
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div
+      className={
+        isUsersViewport
+          ? 'p-3 sm:p-4 lg:p-5 h-full flex flex-col max-w-7xl mx-auto overflow-hidden'
+          : 'p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto'
+      }
+    >
 
       {/* 1. DASHBOARD OVERVIEW PAGE */}
       {(currentView === 'admin-panel' ||
@@ -1935,41 +1943,43 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
       {/* 2. USERS & APPROVALS PAGE */}
       {(currentView === 'admin-users' || currentView === 'users') && (
-        <div className="space-y-6">
-          <PageHeader
-            title="Users & Approvals"
-            subtitle="Review pending user registrations, manage permissions, and maintain lead roster."
-            action={
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => loadData(true)}
-                  disabled={refreshing}
-                  className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
-                  title="Refresh"
-                >
-                  <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-                </button>
-                <button
-                  onClick={handleExportRoster}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-sm font-medium transition-colors shadow-xs"
-                >
-                  <Download size={16} />
-                  <span className="hidden sm:inline">Export Roster</span>
-                </button>
-                <button
-                  onClick={openAdd}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm"
-                >
-                  <UserPlus size={17} />
-                  <span>Add User</span>
-                </button>
-              </div>
-            }
-          />
-          <div className="space-y-5">
+        <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
+          <div className="shrink-0">
+            <PageHeader
+              title="Users & Approvals"
+              subtitle="Review pending user registrations, manage permissions, and maintain lead roster."
+              action={
+                <div className="flex items-center gap-2.5">
+                  <button
+                    onClick={() => loadData(true)}
+                    disabled={refreshing}
+                    className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
+                    title="Refresh"
+                  >
+                    <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
+                  </button>
+                  <button
+                    onClick={handleExportRoster}
+                    className="inline-flex items-center gap-2 px-3.5 py-2.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-sm font-medium transition-colors shadow-xs"
+                  >
+                    <Download size={16} />
+                    <span className="hidden sm:inline">Export Roster</span>
+                  </button>
+                  <button
+                    onClick={openAdd}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm"
+                  >
+                    <UserPlus size={17} />
+                    <span>Add User</span>
+                  </button>
+                </div>
+              }
+            />
+          </div>
+          <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
           {/* PENDING APPROVALS QUEUE (Callers awaiting admin review) */}
           {pendingUsers.length > 0 && (
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/20 border-2 border-amber-300 dark:border-amber-700/80 rounded-2xl p-5 shadow-sm">
+            <div className="shrink-0 max-h-44 overflow-y-auto bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/20 border-2 border-amber-300 dark:border-amber-700/80 rounded-2xl p-4 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/80 dark:border-amber-800/60">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
@@ -2051,9 +2061,9 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
             </div>
           )}
 
-          <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-sm overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-sm overflow-hidden">
             {/* Search & Filters Bar */}
-            <div className="p-4 sm:p-5 border-b border-dark-200 dark:border-dark-700 flex flex-col md:flex-row items-center justify-between gap-3 bg-dark-50/40 dark:bg-dark-900/30">
+            <div className="shrink-0 p-3.5 sm:p-4 border-b border-dark-200 dark:border-dark-700 flex flex-col md:flex-row items-center justify-between gap-3 bg-dark-50/40 dark:bg-dark-900/30">
               {/* Search Box */}
               <div className="relative w-full md:w-80">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400 dark:text-dark-500" />
@@ -2112,13 +2122,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                 <span>Loading users...</span>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-dark-50/70 dark:bg-dark-900/50 border-b border-dark-200 dark:border-dark-700">
+                  <thead className="sticky top-0 z-10 bg-dark-50 dark:bg-dark-900 shadow-[inset_0_-1px_0_rgba(226,232,240,1)] dark:shadow-[inset_0_-1px_0_rgba(51,65,85,1)]">
+                    <tr className="border-b border-dark-200 dark:border-dark-700">
                       <th
                         onClick={() => handleSort('name')}
-                        className="px-5 py-3.5 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
                         title="Click to sort by User Name"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2128,7 +2138,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       </th>
                       <th
                         onClick={() => handleSort('role')}
-                        className="px-5 py-3.5 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
                         title="Click to sort by Role"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2138,7 +2148,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       </th>
                       <th
                         onClick={() => handleSort('workload')}
-                        className="px-5 py-3.5 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
                         title="Click to sort by Assigned Workload"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2148,7 +2158,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       </th>
                       <th
                         onClick={() => handleSort('status')}
-                        className="px-5 py-3.5 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
                         title="Click to sort by Account Status"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2156,7 +2166,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                           <ArrowUpDown size={12} className={sortField === 'status' ? 'text-primary-600' : 'opacity-40'} />
                         </div>
                       </th>
-                      <th className="px-5 py-3.5 text-center text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider">
+                      <th className="px-3.5 py-3 text-center text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider">
                         Actions
                       </th>
                     </tr>
@@ -2177,7 +2187,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                         return (
                           <tr key={u._id} className="hover:bg-dark-50/60 dark:hover:bg-dark-700/50 transition-colors">
                             {/* Name, Email & Presence */}
-                            <td className="px-5 py-4">
+                            <td className="px-3.5 py-3.5">
                               <div
                                 onClick={() => openInspector(u)}
                                 className="flex items-center gap-3 cursor-pointer group"
@@ -2227,7 +2237,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Role (Clickable) */}
-                            <td className="px-5 py-4">
+                            <td className="px-3.5 py-3.5">
                               {(() => {
                                 const roleInfo = getRoleInfo(u.role);
                                 const RoleIcon = roleInfo.icon;
@@ -2261,7 +2271,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Assigned Leads & Clients (Clickable) */}
-                            <td className="px-5 py-4">
+                            <td className="px-3.5 py-3.5 whitespace-nowrap">
                               {normalizeRole(u.role) === 'member' || normalizeRole(u.role) === 'manager' ? (
                                 <div className="flex items-center gap-2 text-xs">
                                   <button
@@ -2300,7 +2310,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Status (Clickable) */}
-                            <td className="px-5 py-4">
+                            <td className="px-3.5 py-3.5 whitespace-nowrap">
                               {isPending ? (
                                 <button
                                   type="button"
@@ -2352,7 +2362,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Actions */}
-                            <td className="px-5 py-4 text-center">
+                            <td className="px-3.5 py-3.5 text-center whitespace-nowrap">
                               {isPending ? (
                                 <div className="inline-flex items-center justify-center gap-1.5">
                                   <button
