@@ -45,6 +45,13 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useConfirm();
+  const canManageEmployees = isAdminOrOwner(user);
+
+  const requireAdminForEmployees = () => {
+    if (canManageEmployees) return true;
+    addToast('Only Administrators or Owners can add or manage employees and teams. Employees can only add clients.', 'error');
+    return false;
+  };
 
   // Organizations list
   const [teams, setTeams] = useState(() => {
@@ -198,6 +205,7 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
 
   const handleCreateTeam = (e) => {
     e.preventDefault();
+    if (!requireAdminForEmployees()) return;
     if (!newTeamForm.name.trim()) {
       addToast('Please enter a team name', 'error');
       return;
@@ -255,6 +263,7 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
 
   const handleAddMember = (e) => {
     e.preventDefault();
+    if (!requireAdminForEmployees()) return;
     if (!newMember.name.trim() || !newMember.phone.trim()) {
       addToast('Please enter both name and phone number', 'error');
       return;
@@ -273,6 +282,7 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   };
 
   const handleDeleteMember = async (id, name) => {
+    if (!requireAdminForEmployees()) return;
     const ok = await confirm({
       title: 'Remove Team Member',
       message: `Are you sure you want to remove "${name}" from this team?`,
@@ -308,6 +318,10 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   };
 
   const handleUpdateStaffState = async (staffId, newState) => {
+    if (!requireAdminForEmployees()) {
+      setOpenStateDropdownId(null);
+      return;
+    }
     const staff = staffList.find((s) => s.id === staffId);
     const ok = await confirm({
       title: 'Update Member Status',
@@ -332,6 +346,10 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   };
 
   const handleUpdateStaffRole = async (staffId, newRole) => {
+    if (!requireAdminForEmployees()) {
+      setOpenRoleDropdownId(null);
+      return;
+    }
     const staff = staffList.find((s) => s.id === staffId);
     const ok = await confirm({
       title: 'Change Member Role',
@@ -366,12 +384,14 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
   };
 
   const handleOpenEditMember = (staff) => {
+    if (!requireAdminForEmployees()) return;
     setEditingMember({ ...staff });
     setIsEditMemberModalOpen(true);
   };
 
   const handleSaveEditMember = async (e) => {
     e.preventDefault();
+    if (!requireAdminForEmployees()) return;
     if (!editingMember.name.trim() || !editingMember.phone.trim()) {
       addToast('Please enter both name and phone number', 'error');
       return;
@@ -465,23 +485,25 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
               ------------------------------------------------------------- */}
           {activeDetailTab === 'summary' && (
             <div className="space-y-6 pt-2">
-              <div className="flex items-center justify-end gap-2.5">
-                <button
-                  onClick={() => {
-                    setEditTeamName(currentTeam.name);
-                    setIsEditTeamModalOpen(true);
-                  }}
-                  className="px-4 py-2 rounded-xl border border-dark-200 dark:border-dark-700 text-xs font-bold text-dark-800 dark:text-dark-200 hover:bg-dark-50 dark:hover:bg-dark-700 shadow-2xs transition-colors cursor-pointer"
-                >
-                  EDIT
-                </button>
-                <button
-                  onClick={() => setRenewingTeam(currentTeam)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-colors cursor-pointer"
-                >
-                  Renew Plan
-                </button>
-              </div>
+              {canManageEmployees && (
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    onClick={() => {
+                      setEditTeamName(currentTeam.name);
+                      setIsEditTeamModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-dark-200 dark:border-dark-700 text-xs font-bold text-dark-800 dark:text-dark-200 hover:bg-dark-50 dark:hover:bg-dark-700 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    EDIT
+                  </button>
+                  <button
+                    onClick={() => setRenewingTeam(currentTeam)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-colors cursor-pointer"
+                  >
+                    Renew Plan
+                  </button>
+                </div>
+              )}
 
               {/* 2-Column Key Values matching Screenshot 1 */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-y-6 gap-x-12 text-sm pt-2">
@@ -867,13 +889,19 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
           {activeDetailTab === 'staff' && (
             <div className="space-y-4 pt-2">
               <div className="flex items-center justify-between">
-                <button
-                  onClick={() => setIsAddMemberModalOpen(true)}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <Plus size={14} />
-                  <span>Add Member</span>
-                </button>
+                {canManageEmployees ? (
+                  <button
+                    onClick={() => setIsAddMemberModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Plus size={14} />
+                    <span>Add Member</span>
+                  </button>
+                ) : (
+                  <span className="text-xs text-dark-500 dark:text-dark-400">
+                    Team Roster (Read-only — only Administrators can add or manage employees)
+                  </span>
+                )}
 
                 <div className="w-6 h-6 rounded-full border border-dark-300 text-dark-500 flex items-center justify-center text-xs font-bold" title="Team members with line extensions">
                   i
@@ -1179,28 +1207,41 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
                               {staff.phone}
                             </td>
 
-                            {/* Clickable STATE cell */}
+                            {/* Clickable STATE cell (Admin / Owner only) */}
                             <td className="py-3.5 px-4 relative">
                               <div className="relative inline-block">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenRoleDropdownId(null);
-                                    setOpenStateDropdownId(openStateDropdownId === staff.id ? null : staff.id);
-                                  }}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer select-none hover:shadow-2xs hover:scale-105 active:scale-95 ${
-                                    staff.state === 'Active'
-                                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                                      : 'bg-dark-100 text-dark-600 dark:bg-dark-700 dark:text-dark-300 border-dark-200 dark:border-dark-600 hover:bg-dark-200'
-                                  }`}
-                                  title="Click to change state"
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${staff.state === 'Active' ? 'bg-emerald-500' : 'bg-dark-400'}`} />
-                                  <span>{staff.state}</span>
-                                  <ChevronDown size={11} className="opacity-60" />
-                                </button>
+                                {canManageEmployees ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenRoleDropdownId(null);
+                                      setOpenStateDropdownId(openStateDropdownId === staff.id ? null : staff.id);
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer select-none hover:shadow-2xs hover:scale-105 active:scale-95 ${
+                                      staff.state === 'Active'
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                                        : 'bg-dark-100 text-dark-600 dark:bg-dark-700 dark:text-dark-300 border-dark-200 dark:border-dark-600 hover:bg-dark-200'
+                                    }`}
+                                    title="Click to change state"
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${staff.state === 'Active' ? 'bg-emerald-500' : 'bg-dark-400'}`} />
+                                    <span>{staff.state}</span>
+                                    <ChevronDown size={11} className="opacity-60" />
+                                  </button>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                                      staff.state === 'Active'
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                        : 'bg-dark-100 text-dark-600 dark:bg-dark-700 dark:text-dark-300 border-dark-200 dark:border-dark-600'
+                                    }`}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${staff.state === 'Active' ? 'bg-emerald-500' : 'bg-dark-400'}`} />
+                                    <span>{staff.state}</span>
+                                  </span>
+                                )}
 
-                                {openStateDropdownId === staff.id && (
+                                {canManageEmployees && openStateDropdownId === staff.id && (
                                   <>
                                     <div
                                       className="fixed inset-0 z-20"
@@ -1234,33 +1275,39 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
                               </div>
                             </td>
 
-                            {/* Clickable ROLE cell */}
+                            {/* Clickable ROLE cell (Admin / Owner only) */}
                             <td className="py-3.5 px-4 relative">
                               <div className="relative inline-block">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenStateDropdownId(null);
-                                    setOpenRoleDropdownId(openRoleDropdownId === staff.id ? null : staff.id);
-                                  }}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer select-none hover:shadow-2xs hover:scale-105 active:scale-95 ${
-                                    staff.role === 'Owner'
-                                      ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
-                                      : staff.role === 'Manager'
-                                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border-blue-200 dark:border-blue-800 hover:bg-blue-100'
-                                      : staff.role === 'AI Agent'
-                                      ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 border-teal-200 dark:border-teal-800 hover:bg-teal-100'
-                                      : staff.role === 'Lead' || staff.role === 'Telecaller'
-                                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
-                                      : 'bg-dark-50 text-dark-800 dark:bg-dark-900/60 dark:text-dark-100 border-dark-200 dark:border-dark-700 hover:bg-dark-100'
-                                  }`}
-                                  title="Click to change role"
-                                >
-                                  <span>{staff.role}</span>
-                                  <ChevronDown size={11} className="opacity-60" />
-                                </button>
+                                {canManageEmployees ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenStateDropdownId(null);
+                                      setOpenRoleDropdownId(openRoleDropdownId === staff.id ? null : staff.id);
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer select-none hover:shadow-2xs hover:scale-105 active:scale-95 ${
+                                      staff.role === 'Owner'
+                                        ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
+                                        : staff.role === 'Manager'
+                                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border-blue-200 dark:border-blue-800 hover:bg-blue-100'
+                                        : staff.role === 'AI Agent'
+                                        ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 border-teal-200 dark:border-teal-800 hover:bg-teal-100'
+                                        : staff.role === 'Lead' || staff.role === 'Telecaller'
+                                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
+                                        : 'bg-dark-50 text-dark-800 dark:bg-dark-900/60 dark:text-dark-100 border-dark-200 dark:border-dark-700 hover:bg-dark-100'
+                                    }`}
+                                    title="Click to change role"
+                                  >
+                                    <span>{staff.role}</span>
+                                    <ChevronDown size={11} className="opacity-60" />
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border bg-dark-50 text-dark-800 dark:bg-dark-900/60 dark:text-dark-100 border-dark-200 dark:border-dark-700">
+                                    {staff.role}
+                                  </span>
+                                )}
 
-                                {openRoleDropdownId === staff.id && (
+                                {canManageEmployees && openRoleDropdownId === staff.id && (
                                   <>
                                     <div
                                       className="fixed inset-0 z-20"
@@ -1292,24 +1339,28 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
                             </td>
 
                             <td className="py-3.5 px-4 text-right">
-                              <div className="flex items-center justify-end gap-2 text-dark-600 dark:text-dark-300">
-                                <button
-                                  onClick={() => handleOpenEditMember(staff)}
-                                  className="p-1 hover:text-blue-600 transition-colors cursor-pointer"
-                                  title="Edit Member"
-                                >
-                                  <Edit size={14} />
-                                </button>
-                                {staff.role !== 'Owner' && (
+                              {canManageEmployees ? (
+                                <div className="flex items-center justify-end gap-2 text-dark-600 dark:text-dark-300">
                                   <button
-                                    onClick={() => handleDeleteMember(staff.id, staff.name)}
-                                    className="p-1 hover:text-rose-600 transition-colors cursor-pointer"
-                                    title="Remove Member"
+                                    onClick={() => handleOpenEditMember(staff)}
+                                    className="p-1 hover:text-blue-600 transition-colors cursor-pointer"
+                                    title="Edit Member"
                                   >
-                                    <X size={15} />
+                                    <Edit size={14} />
                                   </button>
-                                )}
-                              </div>
+                                  {staff.role !== 'Owner' && (
+                                    <button
+                                      onClick={() => handleDeleteMember(staff.id, staff.name)}
+                                      className="p-1 hover:text-rose-600 transition-colors cursor-pointer"
+                                      title="Remove Member"
+                                    >
+                                      <X size={15} />
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-dark-400">Read only</span>
+                              )}
                             </td>
                           </tr>
                         ))
@@ -1448,8 +1499,8 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
           )}
         </div>
 
-        {/* Modal: Add Member */}
-        {isAddMemberModalOpen && (
+        {/* Modal: Add Member (Admin / Owner only) */}
+        {canManageEmployees && isAddMemberModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
             <form
               onSubmit={handleAddMember}
@@ -1875,14 +1926,16 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
             )}
           </div>
 
-          {/* Create Team Button */}
-          <button
-            onClick={() => setIsCreateTeamModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-dark-700 dark:text-dark-200 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 transition-colors shadow-xs cursor-pointer"
-          >
-            <Plus size={15} className="text-blue-600" />
-            <span>Create Team</span>
-          </button>
+          {/* Create Team Button (Admin / Owner only) */}
+          {canManageEmployees && (
+            <button
+              onClick={() => setIsCreateTeamModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-dark-700 dark:text-dark-200 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 transition-colors shadow-xs cursor-pointer"
+            >
+              <Plus size={15} className="text-blue-600" />
+              <span>Create Team</span>
+            </button>
+          )}
 
           {/* Buy a new Number Solid Blue Button (Admin / Owner only) */}
           {onOpenBuyNumber && (
@@ -2071,38 +2124,41 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
                         Manage
                       </button>
 
-                      {/* Renew Plan Solid Blue Button */}
-                      <button
-                        onClick={() => setRenewingTeam(team)}
-                        className="px-3.5 py-1.5 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
-                      >
-                        Renew Plan
-                      </button>
+                      {/* Renew Plan & Delete Team (Admin / Owner only) */}
+                      {canManageEmployees && (
+                        <>
+                          <button
+                            onClick={() => setRenewingTeam(team)}
+                            className="px-3.5 py-1.5 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
+                          >
+                            Renew Plan
+                          </button>
 
-                      {/* Delete Team Button */}
-                      <button
-                        onClick={async () => {
-                          const ok = await confirm({
-                            title: 'Delete Team',
-                            message: `Are you sure you want to delete team "${team.name}"?`,
-                            confirmText: 'Delete',
-                            type: 'danger',
-                          });
-                          if (!ok) return;
-                          const updated = teams.filter((t) => t.id !== team.id);
-                          setTeams(updated);
-                          deleteTeam(team.id).catch(() => {});
-                          try {
-                            localStorage.setItem('smartcrm_teams', JSON.stringify(updated));
-                            window.dispatchEvent(new Event('storage'));
-                          } catch {}
-                          addToast(`Team "${team.name}" removed`, 'info');
-                        }}
-                        className="p-1.5 rounded-lg text-dark-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                        title="Delete Team"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                          <button
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete Team',
+                                message: `Are you sure you want to delete team "${team.name}"?`,
+                                confirmText: 'Delete',
+                                type: 'danger',
+                              });
+                              if (!ok) return;
+                              const updated = teams.filter((t) => t.id !== team.id);
+                              setTeams(updated);
+                              deleteTeam(team.id).catch(() => {});
+                              try {
+                                localStorage.setItem('smartcrm_teams', JSON.stringify(updated));
+                                window.dispatchEvent(new Event('storage'));
+                              } catch {}
+                              addToast(`Team "${team.name}" removed`, 'info');
+                            }}
+                            className="p-1.5 rounded-lg text-dark-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title="Delete Team"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -2142,8 +2198,8 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
         </div>
       )}
 
-      {/* Create Team Modal */}
-      {isCreateTeamModalOpen && (
+      {/* Create Team Modal (Admin / Owner only) */}
+      {canManageEmployees && isCreateTeamModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white dark:bg-dark-900 rounded-2xl max-w-2xl w-full max-h-[92vh] border border-dark-200 dark:border-dark-700 shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
             {/* Header */}

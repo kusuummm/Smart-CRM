@@ -24,6 +24,7 @@ import {
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { useAuth } from '../context/AuthContext';
+import { isAdminOrOwner } from '../utils/permissions';
 import TeamCallHistoryTable from '../components/TeamCallHistoryTable';
 import ContactDetailView from '../components/ContactDetailView';
 import { getUsers, createUser, deleteUser, updateUser, toggleUserStatus } from '../api/users';
@@ -39,6 +40,13 @@ export default function TeamMembers({ onNavigate }) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { confirm } = useConfirm();
+  const canManageEmployees = isAdminOrOwner(user);
+
+  const requireAdminForEmployees = () => {
+    if (canManageEmployees) return true;
+    addToast('Only Administrators or Owners can add or manage employees. Employees can only add clients.', 'error');
+    return false;
+  };
 
   // Selected Member for Detail View (null = list view)
   const [selectedMember, setSelectedMember] = useState(null);
@@ -164,6 +172,7 @@ export default function TeamMembers({ onNavigate }) {
 
   // Update member role handler
   const handleUpdateRole = async (memberId, newRole) => {
+    if (!requireAdminForEmployees()) return;
     const targetMember = members.find((m) => m.id === memberId);
     const memberName = targetMember ? targetMember.name : 'Member';
     if (targetMember && targetMember.role === newRole) return;
@@ -223,6 +232,7 @@ export default function TeamMembers({ onNavigate }) {
 
   // Toggle member state (Active <-> Inactive)
   const handleToggleState = async (memberId) => {
+    if (!requireAdminForEmployees()) return;
     const targetMember = members.find((m) => m.id === memberId);
     if (!targetMember) return;
     const nextState = targetMember.state === 'Active' ? 'Inactive' : 'Active';
@@ -283,6 +293,7 @@ export default function TeamMembers({ onNavigate }) {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (!requireAdminForEmployees()) return;
     if (!editProfileForm.name.trim()) {
       addToast('Name is required', 'error');
       return;
@@ -437,6 +448,7 @@ export default function TeamMembers({ onNavigate }) {
   // Add Member Submit
   const handleAddSubmit = (e) => {
     e.preventDefault();
+    if (!requireAdminForEmployees()) return;
     if (!addForm.firstName.trim() || !addForm.phone.trim()) {
       addToast('Please enter required details', 'error');
       return;
@@ -486,6 +498,7 @@ export default function TeamMembers({ onNavigate }) {
 
   // Delete Member with confirmation
   const handleDeleteMember = async (id, name) => {
+    if (!requireAdminForEmployees()) return;
     const ok = await confirm({
       title: 'Remove Team Member',
       message: `Are you sure you want to remove "${name}" from your team? This action cannot be undone.`,
@@ -587,14 +600,16 @@ export default function TeamMembers({ onNavigate }) {
                     <span className="font-bold text-dark-900 dark:text-white">
                       {selectedMember.name}
                     </span>
-                    <button
-                      type="button"
-                      onClick={openEditProfile}
-                      className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
-                      title="Edit Profile"
-                    >
-                      <Pencil size={14} />
-                    </button>
+                    {canManageEmployees && (
+                      <button
+                        type="button"
+                        onClick={openEditProfile}
+                        className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
+                        title="Edit Profile"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -607,14 +622,16 @@ export default function TeamMembers({ onNavigate }) {
                     <span className="text-dark-700 dark:text-dark-300">
                       {selectedMember.email && selectedMember.email !== '-' ? selectedMember.email : ''}
                     </span>
-                    <button
-                      type="button"
-                      onClick={openEditProfile}
-                      className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
-                      title="Edit Email"
-                    >
-                      <Pencil size={14} />
-                    </button>
+                    {canManageEmployees && (
+                      <button
+                        type="button"
+                        onClick={openEditProfile}
+                        className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
+                        title="Edit Email"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -631,41 +648,56 @@ export default function TeamMembers({ onNavigate }) {
                         ? '-'
                         : `+91${selectedMember.phone}`}
                     </span>
-                    <button
-                      type="button"
-                      onClick={openEditProfile}
-                      className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
-                      title="Edit Phone"
-                    >
-                      <Pencil size={14} />
-                    </button>
+                    {canManageEmployees && (
+                      <button
+                        type="button"
+                        onClick={openEditProfile}
+                        className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer transition-colors"
+                        title="Edit Phone"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* State / Status (Clickable Toggle) */}
+                {/* State / Status (Clickable Toggle for Admin/Owner) */}
                 <div className="grid grid-cols-12 p-4 items-center">
                   <div className="col-span-4 font-semibold text-dark-600 dark:text-dark-400">
                     State
                   </div>
                   <div className="col-span-8 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleState(selectedMember.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border transition-all cursor-pointer select-none active:scale-95 shadow-2xs hover:shadow-xs ${
-                        selectedMember.state === 'Active'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-200'
-                          : 'bg-emerald-50 text-emerald-700/80 dark:bg-dark-700 dark:text-dark-300 border-emerald-200/60 dark:border-dark-600 hover:bg-emerald-100/70'
-                      }`}
-                      title={`Click to switch to ${selectedMember.state === 'Active' ? 'Inactive' : 'Active'}`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          selectedMember.state === 'Active' ? 'bg-emerald-600 animate-pulse' : 'bg-emerald-400'
+                    {canManageEmployees ? (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleState(selectedMember.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border transition-all cursor-pointer select-none active:scale-95 shadow-2xs hover:shadow-xs ${
+                          selectedMember.state === 'Active'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-200'
+                            : 'bg-emerald-50 text-emerald-700/80 dark:bg-dark-700 dark:text-dark-300 border-emerald-200/60 dark:border-dark-600 hover:bg-emerald-100/70'
                         }`}
-                      />
-                      <span>{selectedMember.state}</span>
-                      <span className="text-[10px] text-dark-400 font-normal ml-1">(Click to switch)</span>
-                    </button>
+                        title={`Click to switch to ${selectedMember.state === 'Active' ? 'Inactive' : 'Active'}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            selectedMember.state === 'Active' ? 'bg-emerald-600 animate-pulse' : 'bg-emerald-400'
+                          }`}
+                        />
+                        <span>{selectedMember.state}</span>
+                        <span className="text-[10px] text-dark-400 font-normal ml-1">(Click to switch)</span>
+                      </button>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border ${
+                          selectedMember.state === 'Active'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-dark-100 text-dark-600 dark:bg-dark-700 dark:text-dark-300 border-dark-200 dark:border-dark-600'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${selectedMember.state === 'Active' ? 'bg-emerald-600' : 'bg-dark-400'}`} />
+                        <span>{selectedMember.state}</span>
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -690,23 +722,29 @@ export default function TeamMembers({ onNavigate }) {
                         {t.name}
                       </td>
                       <td className="py-3.5 px-4 font-medium text-dark-800 dark:text-dark-200">
-                        <div className="relative inline-block w-40">
-                          <select
-                            value={t.role}
-                            onChange={(e) => handleUpdateRole(selectedMember.id, e.target.value)}
-                            className="w-full appearance-none pl-3.5 pr-8 py-1.5 text-xs font-semibold rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                          >
-                            <option value="Member">Member</option>
-                            <option value="Owner">Owner</option>
-                            <option value="Manager">Manager</option>
-                            <option value="Lead">Lead</option>
-                            <option value="AI Agent">AI Agent</option>
-                          </select>
-                          <ChevronDown
-                            size={14}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-dark-400 pointer-events-none"
-                          />
-                        </div>
+                        {canManageEmployees ? (
+                          <div className="relative inline-block w-40">
+                            <select
+                              value={t.role}
+                              onChange={(e) => handleUpdateRole(selectedMember.id, e.target.value)}
+                              className="w-full appearance-none pl-3.5 pr-8 py-1.5 text-xs font-semibold rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                            >
+                              <option value="Member">Member</option>
+                              <option value="Owner">Owner</option>
+                              <option value="Manager">Manager</option>
+                              <option value="Lead">Lead</option>
+                              <option value="AI Agent">AI Agent</option>
+                            </select>
+                            <ChevronDown
+                              size={14}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-dark-400 pointer-events-none"
+                            />
+                          </div>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-dark-100 dark:bg-dark-700 text-xs font-semibold">
+                            {t.role}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1223,14 +1261,16 @@ export default function TeamMembers({ onNavigate }) {
             <span>Refresh</span>
           </button>
 
-          {/* Add Member Button */}
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
-          >
-            <Plus size={15} />
-            <span>Add Member</span>
-          </button>
+          {/* Add Member Button (Admin / Owner only) */}
+          {canManageEmployees && (
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-xs"
+            >
+              <Plus size={15} />
+              <span>Add Member</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1321,7 +1361,11 @@ export default function TeamMembers({ onNavigate }) {
                 <tr>
                   <td colSpan="5" className="py-12 text-center text-dark-400">
                     <p className="font-semibold text-dark-600 dark:text-dark-300">No team members found</p>
-                    <p className="text-xs text-dark-400 mt-1">Use the &quot;Add Member&quot; button above to invite members to your workspace.</p>
+                    <p className="text-xs text-dark-400 mt-1">
+                      {canManageEmployees
+                        ? 'Use the "Add Member" button above to invite members to your workspace.'
+                        : 'Only administrators can add new employees. You can add clients from Contacts or Leads.'}
+                    </p>
                   </td>
                 </tr>
               ) : (
@@ -1388,31 +1432,44 @@ export default function TeamMembers({ onNavigate }) {
                   {/* Status */}
                   <td className="py-3.5 px-4 text-dark-400 font-semibold">{m.status}</td>
 
-                  {/* Actions (Pencil & Trash) */}
+                  {/* Actions (Pencil & Trash — Admin / Owner only) */}
                   <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-2">
+                    {canManageEmployees ? (
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMember(m);
+                            setDetailTab('staff');
+                          }}
+                          className="p-1 text-dark-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                          title="Edit Member (Open Staff Page)"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        {m.role !== 'Owner' && !m.isAi && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMember(m.id, m.name)}
+                            className="p-1 text-rose-500 hover:text-rose-700 transition-colors cursor-pointer"
+                            title="Remove Member"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedMember(m);
                           setDetailTab('staff');
                         }}
-                        className="p-1 text-dark-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                        title="Edit Member (Open Staff Page)"
+                        className="px-2.5 py-1 rounded-lg border border-dark-200 dark:border-dark-700 text-[11px] font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-50 dark:hover:bg-dark-700 cursor-pointer"
                       >
-                        <Pencil size={15} />
+                        View
                       </button>
-                      {m.role !== 'Owner' && !m.isAi && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMember(m.id, m.name)}
-                          className="p-1 text-rose-500 hover:text-rose-700 transition-colors cursor-pointer"
-                          title="Remove Member"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </td>
                 </tr>
               )))}
@@ -1422,9 +1479,9 @@ export default function TeamMembers({ onNavigate }) {
       </div>
 
       {/* =========================================================================
-          MODAL: ADD MEMBER (Screenshot 2)
+          MODAL: ADD MEMBER (Screenshot 2 — Admin / Owner only)
           ========================================================================= */}
-      {isAddModalOpen && (
+      {canManageEmployees && isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <form
             onSubmit={handleAddSubmit}

@@ -190,6 +190,9 @@ const CALLER_PANEL_PAGES = new Set([
 // Wallet & billing pages strictly restricted to Admin / Owner accounts
 const BILLING_WALLET_PAGES = new Set(['wallet', 'plans-billing', 'plans', 'billing']);
 
+// Staff & team directory pages restricted to Admin / Owner / Manager supervision (frontline employees can only add clients)
+const TEAM_DIRECTORY_PAGES = new Set(['teams', 'team-members', 'team']);
+
 function AppLayout() {
   const { user, logout } = useAuth();
   const isAdmin = isAdminOrOwner(user);
@@ -240,7 +243,7 @@ function AppLayout() {
     }
 
     const memberPage = pathToPage[cleanPath];
-    if (BILLING_WALLET_PAGES.has(memberPage)) {
+    if (BILLING_WALLET_PAGES.has(memberPage) || TEAM_DIRECTORY_PAGES.has(memberPage)) {
       return 'home';
     }
 
@@ -495,8 +498,13 @@ function AppLayout() {
 
       // 2. Teams
       case 'teams':
-        return (
+        return (isAdmin || manager) ? (
           <Teams
+            onNavigate={navigateToPage}
+            onOpenBuyNumber={openBuyNumberForAdmin}
+          />
+        ) : (
+          <HomeDashboard
             onNavigate={navigateToPage}
             onOpenBuyNumber={openBuyNumberForAdmin}
           />
@@ -648,7 +656,14 @@ function AppLayout() {
         return <Settings onNavigate={navigateToPage} />;
       case 'team-members':
       case 'team':
-        return <TeamMembers onNavigate={navigateToPage} />;
+        return (isAdmin || manager) ? (
+          <TeamMembers onNavigate={navigateToPage} />
+        ) : (
+          <HomeDashboard
+            onNavigate={navigateToPage}
+            onOpenBuyNumber={openBuyNumberForAdmin}
+          />
+        );
       case 'notes':
         return <Notes onNavigate={navigateToPage} />;
       case 'eod-sheet':
