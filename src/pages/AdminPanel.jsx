@@ -62,6 +62,7 @@ import {
   List,
   Settings,
   Shuffle,
+  Wallet,
 } from 'lucide-react';
 import { PageHeader } from '../components/Common';
 import ApplicationsManager from '../components/ApplicationsManager';
@@ -1296,85 +1297,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         currentView === 'overview' ||
         currentView === 'admin' ||
         !['admin-users', 'users', 'admin-agents', 'agents', 'admin-workload', 'workload', 'admin-reports', 'reports', 'admin-portfolio', 'portfolio', 'admin-audit', 'audit', 'admin-system', 'system', 'admin-system-smtp', 'admin-system-whatsapp', 'admin-system-database', 'admin-tasks', 'tasks', 'admin-applications', 'applications'].includes(currentView)) && (
-        <div className="space-y-5">
-          {/* Quick Actions & Live Status Toolbar */}
-          <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-dark-500 dark:text-dark-400 mr-1">
-                Quick Actions
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                {onlineTelecallersCount} Staff Online
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                {tasksList.filter((t) => t.status === 'pending').length} Pending Tasks
-              </span>
-              {pendingUsers.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('admin-users')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 transition-colors cursor-pointer"
-                >
-                  <Clock size={11} />
-                  {pendingUsers.length} Pending Approval
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={openAdd}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-xs cursor-pointer"
-              >
-                <UserPlus size={14} />
-                <span>Invite User</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openAssignTaskModal()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-xs cursor-pointer"
-              >
-                <CheckSquare size={14} />
-                <span>Assign Task</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openTransferModal('')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <ArrowRightLeft size={14} />
-                <span>Transfer Workload</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportRoster}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <Download size={14} />
-                <span>Export Roster</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNavigate('wallet')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <DollarSign size={14} />
-                <span>Wallet</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => loadData(true)}
-                disabled={refreshing}
-                className="p-1.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-600 dark:text-dark-300 transition-colors cursor-pointer"
-                title="Refresh Dashboard"
-              >
-                <RefreshCw size={15} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-              </button>
-            </div>
-          </div>
-
+        <div className="space-y-6">
           {/* Operations Launchpad Cards */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-dark-500 dark:text-dark-400 mb-3">
@@ -1383,20 +1306,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div
                 onClick={() => handleNavigate('admin-users')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                     <Users size={20} />
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {pendingUsers.length > 0 && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                        {pendingUsers.length} Pending
-                      </span>
-                    )}
-                    <span className="text-xs font-bold text-dark-500 dark:text-dark-400">{users.length} Users</span>
-                  </div>
+                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">{users.length} Users</span>
                 </div>
                 <div className="mt-4">
                   <h4 className="font-bold text-base text-dark-900 dark:text-white">Users & Approvals</h4>
@@ -1410,7 +1326,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
               <div
                 onClick={() => handleNavigate('admin-workload')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -1433,50 +1349,8 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
 
               <div
-                onClick={() => handleNavigate('admin-applications')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                    <Award size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-purple-600 dark:text-purple-400">KYC & Certificates</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Applications & Docs</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Inspect submitted client applications, verify identity documents, and issue approval certificates.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Review Applications</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleNavigate('admin-tasks')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                    <CalendarCheck size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                    {tasksList.filter((t) => t.status === 'pending').length} Pending
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Lead Tasks & Schedules</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Assign follow-up call schedules, monitor overdue reminders, and track task completion across staff.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Manage Lead Tasks</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
                 onClick={() => handleNavigate('admin-reports')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -1495,54 +1369,14 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
 
               <div
-                onClick={() => handleNavigate('eod-sheet')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center">
-                    <FileSpreadsheet size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-teal-600 dark:text-teal-400">Daily EOD</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">EOD Oversight Console</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Review daily End-of-Day staff submissions, outbound call summaries, and shift outcomes.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open EOD Console</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleNavigate('teams')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-                    <Zap size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Organization</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Teams & Hierarchy</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Organize calling squads, assign team managers, and configure team lead capacities.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open Teams</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
                 onClick={() => handleNavigate('admin-audit')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                     <Clock size={20} />
                   </div>
-                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">{auditLogs.length} Events</span>
+                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">Audit Stream</span>
                 </div>
                 <div className="mt-4">
                   <h4 className="font-bold text-base text-dark-900 dark:text-white">Audit Activity Log</h4>
@@ -1556,13 +1390,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
               <div
                 onClick={() => handleNavigate('admin-system')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors flex flex-col justify-between"
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center">
                     <Database size={20} />
                   </div>
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">Healthy</span>
+                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">Healthy</span>
                 </div>
                 <div className="mt-4">
                   <h4 className="font-bold text-base text-dark-900 dark:text-white">System Diagnostics</h4>
@@ -1573,133 +1407,45 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                   <span>→</span>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Live Staff Pulse & Recent Audit Feed */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Team Availability & Quick Actions */}
-            <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs flex flex-col overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-dark-100 dark:border-dark-700/70 flex items-center justify-between">
-                <div>
-                  <h4 className="text-sm font-bold text-dark-900 dark:text-white">Team Availability & Quick Dispatch</h4>
-                  <p className="text-[11px] text-dark-500 dark:text-dark-400">Assign tasks or inspect member portfolios directly</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('admin-workload')}
-                  className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline cursor-pointer"
-                >
-                  Open Workload →
-                </button>
-              </div>
-              <div className="divide-y divide-dark-100 dark:divide-dark-700/60 max-h-60 overflow-y-auto">
-                {telecallers.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-dark-400 dark:text-dark-500">
-                    No active team members yet. Click &quot;Invite User&quot; above to add staff.
+              <div
+                onClick={() => handleNavigate('wallet')}
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <Wallet size={20} />
                   </div>
-                ) : (
-                  telecallers.map((tc) => (
-                    <div key={tc._id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-dark-50/50 dark:hover:bg-dark-700/40 transition-colors">
-                      <div
-                        onClick={() => openInspector(tc)}
-                        className="flex items-center gap-2.5 min-w-0 cursor-pointer group"
-                      >
-                        <div className="relative shrink-0">
-                          <div className="w-8 h-8 rounded-lg bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 font-bold text-xs flex items-center justify-center">
-                            {initials(tc.name)}
-                          </div>
-                          <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-dark-800 ${
-                              tc.isOnline ? 'bg-emerald-500' : 'bg-gray-400'
-                            }`}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-dark-900 dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-primary-400">
-                            {tc.name}
-                          </p>
-                          <p className="text-[11px] text-dark-500 dark:text-dark-400">
-                            {tc.isOnline ? 'Online' : 'Offline'} • {tc.assignedLeads || 0} Leads
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openAssignTaskModal(tc._id, tc.name)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          + Task
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openInspector(tc)}
-                          className="px-2.5 py-1 rounded-lg border border-dark-200 dark:border-dark-700 hover:bg-dark-100 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-300 text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          Inspect
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">Billing & Credits</span>
+                </div>
+                <div className="mt-4">
+                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Wallet</h4>
+                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">View available balance, add funds via verified payment, and review transaction history.</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
+                  <span>Open Wallet</span>
+                  <span>→</span>
+                </div>
               </div>
-            </div>
 
-            {/* Recent System Activity */}
-            <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs flex flex-col overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-dark-100 dark:border-dark-700/70 flex items-center justify-between">
-                <div>
-                  <h4 className="text-sm font-bold text-dark-900 dark:text-white">Recent Activity Feed</h4>
-                  <p className="text-[11px] text-dark-500 dark:text-dark-400">Latest calls, WhatsApp, and email dispatches</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('admin-audit')}
-                  className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline cursor-pointer"
-                >
-                  Full Log →
-                </button>
-              </div>
-              <div className="divide-y divide-dark-100 dark:divide-dark-700/60 max-h-60 overflow-y-auto">
-                {auditLogs.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-dark-400 dark:text-dark-500">
-                    No recent activity recorded yet.
+              <div
+                onClick={() => handleNavigate('teams')}
+                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <UserCheck size={20} />
                   </div>
-                ) : (
-                  auditLogs.slice(0, 6).map((log) => {
-                    const isCall = log.type === 'call';
-                    const isWa = log.type === 'whatsapp';
-                    return (
-                      <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-3 hover:bg-dark-50/50 dark:hover:bg-dark-700/40 transition-colors">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <div
-                            className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${
-                              isCall
-                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                                : isWa
-                                ? 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300'
-                                : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-                            }`}
-                          >
-                            {isCall ? <Phone size={13} /> : isWa ? <MessageCircle size={13} /> : <Mail size={13} />}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs text-dark-900 dark:text-white truncate">
-                              <span className="font-bold">{log.actor}</span>
-                              <span className="text-dark-400 mx-1">•</span>
-                              <span className="text-primary-600 dark:text-primary-400 font-semibold">{log.customer}</span>
-                            </p>
-                            <p className="text-[11px] text-dark-500 dark:text-dark-400 truncate mt-0.5">{log.details}</p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] text-dark-400 dark:text-dark-500 whitespace-nowrap shrink-0">
-                          {log.time ? new Date(log.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
+                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">Organization</span>
+                </div>
+                <div className="mt-4">
+                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Teams</h4>
+                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Manage team structure, assign managers and members, and organize calling units.</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
+                  <span>Open Teams</span>
+                  <span>→</span>
+                </div>
               </div>
             </div>
           </div>
