@@ -1292,41 +1292,6 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         currentView === 'admin' ||
         !['admin-users', 'users', 'admin-agents', 'agents', 'admin-workload', 'workload', 'admin-reports', 'reports', 'admin-portfolio', 'portfolio', 'admin-audit', 'audit', 'admin-system', 'system', 'admin-system-smtp', 'admin-system-whatsapp', 'admin-system-database', 'admin-tasks', 'tasks', 'admin-applications', 'applications'].includes(currentView)) && (
         <div className="space-y-6">
-          <PageHeader
-            title="Admin Control Center"
-            subtitle="Executive command center, operational metrics, and lead team oversight."
-            action={
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => loadData(true)}
-                  disabled={refreshing}
-                  className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs cursor-pointer"
-                  title="Refresh System Data"
-                >
-                  <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-                </button>
-                <button
-                  onClick={() => {
-                    setEditingUser(null);
-                    setForm(emptyForm);
-                    setIsModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-sm font-semibold transition-colors shadow-xs cursor-pointer"
-                >
-                  <UserPlus size={16} />
-                  <span>Invite Member</span>
-                </button>
-                <button
-                  onClick={() => openAddClientModal(false)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer"
-                >
-                  <Plus size={17} />
-                  <span>Add New Client</span>
-                </button>
-              </div>
-            }
-          />
-
           {/* Operations Launchpad Cards */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-dark-500 dark:text-dark-400 mb-3">
