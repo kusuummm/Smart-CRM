@@ -1281,7 +1281,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     <div
       className={
         isUsersViewport
-          ? 'p-3 sm:p-4 lg:p-5 h-full flex flex-col max-w-7xl mx-auto overflow-hidden'
+          ? 'w-full h-full flex flex-col gap-3 overflow-hidden'
           : 'p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto'
       }
     >
@@ -1943,40 +1943,42 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
       {/* 2. USERS & APPROVALS PAGE */}
       {(currentView === 'admin-users' || currentView === 'users') && (
-        <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
-          <div className="shrink-0">
-            <PageHeader
-              title="Users & Approvals"
-              subtitle="Review pending user registrations, manage permissions, and maintain lead roster."
-              action={
-                <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={() => loadData(true)}
-                    disabled={refreshing}
-                    className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
-                    title="Refresh"
-                  >
-                    <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-                  </button>
-                  <button
-                    onClick={handleExportRoster}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-sm font-medium transition-colors shadow-xs"
-                  >
-                    <Download size={16} />
-                    <span className="hidden sm:inline">Export Roster</span>
-                  </button>
-                  <button
-                    onClick={openAdd}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm"
-                  >
-                    <UserPlus size={17} />
-                    <span>Add User</span>
-                  </button>
-                </div>
-              }
-            />
+        <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-0.5">
+            <div className="min-w-0">
+              <h2 className="text-xl sm:text-2xl font-bold text-dark-900 dark:text-white leading-tight">
+                Users & Approvals
+              </h2>
+              <p className="text-xs sm:text-sm text-dark-500 dark:text-dark-400 mt-0.5">
+                Review pending user registrations, manage permissions, and maintain lead roster.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => loadData(true)}
+                disabled={refreshing}
+                className="p-2 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
+                title="Refresh"
+              >
+                <RefreshCw size={16} className={refreshing ? 'animate-spin text-primary-600' : ''} />
+              </button>
+              <button
+                onClick={handleExportRoster}
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs sm:text-sm font-medium transition-colors shadow-xs"
+              >
+                <Download size={15} />
+                <span className="hidden sm:inline">Export Roster</span>
+              </button>
+              <button
+                onClick={openAdd}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm"
+              >
+                <UserPlus size={16} />
+                <span>Add User</span>
+              </button>
+            </div>
           </div>
-          <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
           {/* PENDING APPROVALS QUEUE (Callers awaiting admin review) */}
           {pendingUsers.length > 0 && (
             <div className="shrink-0 max-h-44 overflow-y-auto bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/20 border-2 border-amber-300 dark:border-amber-700/80 rounded-2xl p-4 shadow-sm">
@@ -2063,9 +2065,9 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
           <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-sm overflow-hidden">
             {/* Search & Filters Bar */}
-            <div className="shrink-0 p-3.5 sm:p-4 border-b border-dark-200 dark:border-dark-700 flex flex-col md:flex-row items-center justify-between gap-3 bg-dark-50/40 dark:bg-dark-900/30">
+            <div className="shrink-0 px-4 py-3 border-b border-dark-200 dark:border-dark-700 flex flex-wrap items-center justify-between gap-2.5 bg-dark-50/40 dark:bg-dark-900/30">
               {/* Search Box */}
-              <div className="relative w-full md:w-80">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400 dark:text-dark-500" />
                 <input
                   type="text"
@@ -2077,7 +2079,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
 
               {/* Filter Pills */}
-              <div className="flex items-center gap-2.5 w-full md:w-auto overflow-x-auto scrollbar-none">
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value)}
@@ -2122,13 +2124,20 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                 <span>Loading users...</span>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+                <table className="w-full table-fixed text-sm">
+                  <colgroup>
+                    <col className="w-[29%]" />
+                    <col className="w-[16%]" />
+                    <col className="w-[19%]" />
+                    <col className="w-[15%]" />
+                    <col className="w-[21%]" />
+                  </colgroup>
                   <thead className="sticky top-0 z-10 bg-dark-50 dark:bg-dark-900 shadow-[inset_0_-1px_0_rgba(226,232,240,1)] dark:shadow-[inset_0_-1px_0_rgba(51,65,85,1)]">
                     <tr className="border-b border-dark-200 dark:border-dark-700">
                       <th
                         onClick={() => handleSort('name')}
-                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-3.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors whitespace-nowrap"
                         title="Click to sort by User Name"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2138,7 +2147,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       </th>
                       <th
                         onClick={() => handleSort('role')}
-                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors whitespace-nowrap"
                         title="Click to sort by Role"
                       >
                         <div className="inline-flex items-center gap-1.5">
@@ -2148,25 +2157,25 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       </th>
                       <th
                         onClick={() => handleSort('workload')}
-                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors whitespace-nowrap"
                         title="Click to sort by Assigned Workload"
                       >
                         <div className="inline-flex items-center gap-1.5">
-                          <span>Assigned Leads & Clients</span>
+                          <span>Assigned Leads</span>
                           <ArrowUpDown size={12} className={sortField === 'workload' ? 'text-primary-600' : 'opacity-40'} />
                         </div>
                       </th>
                       <th
                         onClick={() => handleSort('status')}
-                        className="px-3.5 py-3 text-left text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors"
+                        className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider cursor-pointer hover:text-dark-900 dark:hover:text-white select-none transition-colors whitespace-nowrap"
                         title="Click to sort by Account Status"
                       >
                         <div className="inline-flex items-center gap-1.5">
-                          <span>Account Status</span>
+                          <span>Status</span>
                           <ArrowUpDown size={12} className={sortField === 'status' ? 'text-primary-600' : 'opacity-40'} />
                         </div>
                       </th>
-                      <th className="px-3.5 py-3 text-center text-xs font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider">
+                      <th className="px-2.5 py-2.5 text-center text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
                         Actions
                       </th>
                     </tr>
@@ -2187,49 +2196,48 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                         return (
                           <tr key={u._id} className="hover:bg-dark-50/60 dark:hover:bg-dark-700/50 transition-colors">
                             {/* Name, Email & Presence */}
-                            <td className="px-3.5 py-3.5">
+                            <td className="px-3.5 py-3 min-w-0">
                               <div
                                 onClick={() => openInspector(u)}
-                                className="flex items-center gap-3 cursor-pointer group"
+                                className="flex items-center gap-2.5 cursor-pointer group min-w-0"
                                 title={`Click to inspect ${u.name}'s performance & portfolio`}
                               >
-                                <div className="relative">
-                                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-primary-600 to-primary-500 text-white font-bold text-sm flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                                <div className="relative shrink-0">
+                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-primary-600 to-primary-500 text-white font-bold text-xs flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
                                     {initials(u.name)}
                                   </div>
                                   <span
-                                    className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-dark-800 ${
+                                    className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-dark-800 ${
                                       u.isOnline ? 'bg-emerald-500 ring-2 ring-emerald-400/40' : 'bg-gray-400'
                                     }`}
                                     title={u.isOnline ? 'Online Now' : 'Offline'}
                                   />
                                 </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-dark-900 dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-primary-400 group-hover:underline transition-colors flex items-center gap-1.5">
-                                      <span>{u.name}</span>
-                                      <ExternalLink size={11} className="opacity-0 group-hover:opacity-75 transition-opacity" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="font-bold text-dark-900 dark:text-white truncate group-hover:text-primary-600 dark:group-hover:text-primary-400 group-hover:underline transition-colors">
+                                      {u.name}
                                     </span>
                                     {isSelf && (
-                                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300">
+                                      <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300">
                                         YOU
                                       </span>
                                     )}
                                     {normalizeRole(u.role) !== 'admin' && normalizeRole(u.role) !== 'owner' && (
                                       u.isOnline ? (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
+                                        <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
                                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                           ONLINE
                                         </span>
                                       ) : (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-400">
+                                        <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-400">
                                           <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
                                           OFFLINE
                                         </span>
                                       )
                                     )}
                                   </div>
-                                  <p className="text-xs text-dark-500 dark:text-dark-400 truncate mt-0.5">
+                                  <p className="text-xs text-dark-500 dark:text-dark-400 truncate mt-0.5" title={`${u.email}${u.phone ? ` • ${u.phone}` : ''}`}>
                                     {u.email} {u.phone ? `• ${u.phone}` : ''}
                                   </p>
                                 </div>
@@ -2237,7 +2245,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Role (Clickable) */}
-                            <td className="px-3.5 py-3.5">
+                            <td className="px-2.5 py-3">
                               {(() => {
                                 const roleInfo = getRoleInfo(u.role);
                                 const RoleIcon = roleInfo.icon;
@@ -2249,7 +2257,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                     type="button"
                                     onClick={() => handleRoleClick(u)}
                                     disabled={!canEditRole}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all ${roleInfo.badgeClass} ${
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border whitespace-nowrap transition-all ${roleInfo.badgeClass} ${
                                       canEditRole
                                         ? 'cursor-pointer hover:shadow-xs active:scale-95'
                                         : 'opacity-85 cursor-default'
@@ -2262,38 +2270,36 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                         : `${roleInfo.name} account`
                                     }
                                   >
-                                    <RoleIcon size={13} />
+                                    <RoleIcon size={12} className="shrink-0" />
                                     <span>{roleInfo.name}</span>
-                                    {canEditRole && <ArrowUpDown size={11} className="opacity-50 ml-0.5" />}
+                                    {canEditRole && <ArrowUpDown size={10} className="opacity-50 shrink-0" />}
                                   </button>
                                 );
                               })()}
                             </td>
 
                             {/* Assigned Leads & Clients (Clickable) */}
-                            <td className="px-3.5 py-3.5 whitespace-nowrap">
+                            <td className="px-2.5 py-3 whitespace-nowrap">
                               {normalizeRole(u.role) === 'member' || normalizeRole(u.role) === 'manager' ? (
-                                <div className="flex items-center gap-2 text-xs">
+                                <div className="flex items-center gap-1.5 text-[11px]">
                                   <button
                                     type="button"
                                     onClick={() => openInspector(u)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1 font-bold text-xs bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 dark:text-sky-300 rounded-lg border border-sky-200 dark:border-sky-800/60 shadow-2xs transition-all cursor-pointer hover:shadow-xs active:scale-95"
+                                    className="inline-flex items-center gap-1 px-2 py-1 font-bold bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 dark:text-sky-300 rounded-lg border border-sky-200 dark:border-sky-800/60 shadow-2xs transition-all cursor-pointer active:scale-95"
                                     title="Click to inspect lead workload and reassign contacts"
                                   >
-                                    <Activity size={13} className="text-sky-600 dark:text-sky-400" />
+                                    <Activity size={12} className="text-sky-600 dark:text-sky-400 shrink-0" />
                                     <span>{u.assignedLeads || 0} Leads</span>
-                                    <ExternalLink size={10} className="opacity-40 ml-0.5" />
                                   </button>
 
                                   <button
                                     type="button"
                                     onClick={() => openInspector(u)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-xs text-blue-700 hover:text-blue-800 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 rounded-lg border border-blue-200 dark:border-blue-900/40 transition-all cursor-pointer hover:shadow-xs active:scale-95"
+                                    className="inline-flex items-center gap-1 px-2 py-1 font-medium text-blue-700 hover:text-blue-800 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 rounded-lg border border-blue-200 dark:border-blue-900/40 transition-all cursor-pointer active:scale-95"
                                     title="Click to inspect assigned user accounts or transfer users"
                                   >
-                                    <Users size={12} className="text-blue-500" />
+                                    <Users size={11} className="text-blue-500 shrink-0" />
                                     <span>{u.assignedCustomers || 0} Users</span>
-                                    <ExternalLink size={10} className="opacity-40 ml-0.5" />
                                   </button>
                                 </div>
                               ) : (
@@ -2304,13 +2310,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                   title="Click to open Workload Balancer"
                                 >
                                   <span>Global Oversight</span>
-                                  <ArrowRightLeft size={11} className="not-italic opacity-60 ml-0.5" />
+                                  <ArrowRightLeft size={11} className="not-italic opacity-60 shrink-0" />
                                 </button>
                               )}
                             </td>
 
                             {/* Status (Clickable) */}
-                            <td className="px-3.5 py-3.5 whitespace-nowrap">
+                            <td className="px-2.5 py-3 whitespace-nowrap">
                               {isPending ? (
                                 <button
                                   type="button"
@@ -2362,52 +2368,52 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                             </td>
 
                             {/* Actions */}
-                            <td className="px-3.5 py-3.5 text-center whitespace-nowrap">
+                            <td className="px-2 py-3 text-center whitespace-nowrap">
                               {isPending ? (
-                                <div className="inline-flex items-center justify-center gap-1.5">
+                                <div className="inline-flex items-center justify-center gap-1">
                                   <button
                                     onClick={() => handleApproveCaller(u._id, u.name)}
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
                                     title="Approve lead account"
                                   >
-                                    <Check size={14} /> Approve
+                                    <Check size={13} /> Approve
                                   </button>
                                   <button
                                     onClick={() => handleRejectCaller(u._id, u.name)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-1 bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                                     title="Reject registration"
                                   >
                                     Reject
                                   </button>
                                 </div>
                               ) : (
-                                <div className="inline-flex items-center justify-center gap-1">
+                                <div className="inline-flex items-center justify-center gap-0.5">
                                   {/* Edit User */}
                                   <button
                                     onClick={() => openEdit(u)}
-                                    className="p-2 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-blue-600 dark:text-blue-400 transition-colors"
+                                    className="p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-blue-600 dark:text-blue-400 transition-colors"
                                     title="Edit Profile & Role"
                                   >
-                                    <Edit2 size={16} />
+                                    <Edit2 size={15} />
                                   </button>
 
                                   {/* Reset Password */}
                                   <button
                                     onClick={() => setResetPasswordUser(u)}
-                                    className="p-2 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-blue-600 dark:text-blue-400 transition-colors"
+                                    className="p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-blue-600 dark:text-blue-400 transition-colors"
                                     title="Reset User Password"
                                   >
-                                    <KeyRound size={16} />
+                                    <KeyRound size={15} />
                                   </button>
 
                                   {/* Reassign Workload (users only) */}
                                   {(u.role === 'telecaller' || u.role === 'user') && (
                                     <button
                                       onClick={() => openTransferModal(u._id)}
-                                      className="p-2 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-amber-600 dark:text-amber-400 transition-colors"
+                                      className="p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-amber-600 dark:text-amber-400 transition-colors"
                                       title="Transfer Assigned Workload to another user"
                                     >
-                                      <ArrowRightLeft size={16} />
+                                      <ArrowRightLeft size={15} />
                                     </button>
                                   )}
 
@@ -2415,17 +2421,17 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                   {(u.role === 'telecaller' || u.role === 'user') && (
                                     <button
                                       onClick={() => openAssignTaskModal(u._id, u.name)}
-                                      className="p-2 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-emerald-600 dark:text-emerald-400 transition-colors"
+                                      className="p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 text-emerald-600 dark:text-emerald-400 transition-colors"
                                       title="Assign Task to this lead"
                                     >
-                                      <CheckSquare size={16} />
+                                      <CheckSquare size={15} />
                                     </button>
                                   )}
 
                                   {isRejected ? (
                                     <button
                                       onClick={() => handleApproveCaller(u._id, u.name)}
-                                      className="p-1.5 px-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold rounded-lg transition-colors"
+                                      className="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold rounded-lg transition-colors"
                                       title="Re-Approve User"
                                     >
                                       Re-Approve
@@ -2436,7 +2442,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                               <button
                                 onClick={() => handleToggleStatus(u)}
                                 disabled={isSelf}
-                                className={`p-2 rounded-lg transition-colors ${
+                                className={`p-1.5 rounded-lg transition-colors ${
                                   isSelf
                                     ? 'opacity-30 cursor-not-allowed text-dark-400'
                                     : u.status === 'active'
@@ -2451,21 +2457,21 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                     : 'Enable User Account'
                                 }
                               >
-                                {u.status === 'active' ? <EyeOff size={16} /> : <Eye size={16} />}
+                                {u.status === 'active' ? <EyeOff size={15} /> : <Eye size={15} />}
                               </button>
 
                               {/* Delete (Protected for self) */}
                               <button
                                 onClick={() => setDeleteConfirm(u)}
                                 disabled={isSelf}
-                                className={`p-2 rounded-lg transition-colors ${
+                                className={`p-1.5 rounded-lg transition-colors ${
                                   isSelf
                                     ? 'opacity-30 cursor-not-allowed text-dark-400'
                                     : 'hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400'
                                 }`}
                                 title={isSelf ? 'Cannot delete your own admin account' : 'Delete User'}
                               >
-                                <Trash2 size={16} />
+                                <Trash2 size={15} />
                               </button>
                             </div>
                           )}
