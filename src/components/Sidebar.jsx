@@ -167,8 +167,7 @@ export default function Sidebar({
     { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
     { id: 'admin-users', label: 'Users & Approvals', icon: UserCheck },
     { id: 'admin-tasks', label: 'Lead Tasks & Schedules', icon: CheckSquare },
-    { id: 'admin-agents', label: 'Lead Presence', icon: Activity },
-    { id: 'admin-workload', label: 'Workload Balancer', icon: ArrowRightLeft },
+    { id: 'admin-workload', label: 'Presence & Workload', icon: ArrowRightLeft },
     { id: 'admin-reports', label: 'Lead Progress Reports', icon: BarChart2 },
     { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
     { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
@@ -190,8 +189,7 @@ export default function Sidebar({
     { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
     { id: 'admin-users', label: 'Users & Approvals', icon: UserCheck },
     { id: 'admin-tasks', label: 'Lead Tasks & Schedules', icon: CheckSquare },
-    { id: 'admin-agents', label: 'Lead Presence', icon: Activity },
-    { id: 'admin-workload', label: 'Workload Balancer', icon: ArrowRightLeft },
+    { id: 'admin-workload', label: 'Presence & Workload', icon: ArrowRightLeft },
     { id: 'admin-reports', label: 'Lead Progress Reports', icon: BarChart2 },
     { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
     { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
@@ -302,7 +300,7 @@ export default function Sidebar({
               (currentPage === 'tc-events')) ||
             (item.id === 'team-members' &&
               (currentPage === 'team' || currentPage === 'teams-members')) ||
-            (item.id === 'admin-workload' && currentPage === 'admin-workload') ||
+            (item.id === 'admin-workload' && (currentPage === 'admin-workload' || currentPage === 'admin-agents')) ||
             (item.id === 'reports' &&
               (currentPage === 'reports' ||
                 currentPage === 'insights' ||

@@ -58,6 +58,8 @@ import {
   CheckCircle,
   Target,
   LayoutDashboard,
+  LayoutGrid,
+  List,
   Settings,
   Shuffle,
 } from 'lucide-react';
@@ -137,6 +139,8 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'pending'
   const [presenceFilter, setPresenceFilter] = useState('all'); // 'all' | 'online' | 'offline'
   const [agentGridFilter, setAgentGridFilter] = useState('all'); // 'all' | 'online' | 'offline'
+  const [workloadSearch, setWorkloadSearch] = useState('');
+  const [workloadViewMode, setWorkloadViewMode] = useState('cards'); // 'cards' | 'table'
   const [auditActorFilter, setAuditActorFilter] = useState('all');
 
   // Modals state
@@ -955,7 +959,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   }, [liveLeadsCount, systemOverview, totalAssignedLeads]);
 
   const onlineTelecallersCount = useMemo(() => {
-    return users.filter((u) => (u.role === 'telecaller' || u.role === 'user') && u.isOnline).length;
+    return users.filter((u) => {
+      const r = normalizeRole(u.role);
+      return (r === 'member' || r === 'manager') && u.isOnline;
+    }).length;
   }, [users]);
 
   // Pending Approval Handlers
@@ -1839,41 +1846,25 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
 
               <div
-                onClick={() => onNavigate?.('admin-agents')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                    <Activity size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{onlineTelecallersCount} Online</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Lead Live Presence</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Live availability monitoring, online/offline status tracking, and assigned contact counts.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open Presence Page</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
                 onClick={() => onNavigate?.('admin-workload')}
                 className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                     <ArrowRightLeft size={20} />
                   </div>
-                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">{totalAssignedLeads} Leads</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{onlineTelecallersCount} Online</span>
+                    <span className="text-dark-300">•</span>
+                    <span className="text-xs font-bold text-dark-500 dark:text-dark-400">{totalAssignedLeads} Leads</span>
+                  </div>
                 </div>
                 <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Workload Balancer</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Rebalance user portfolios, distribute unassigned accounts, and transfer workloads.</p>
+                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Live Presence &amp; Workload</h4>
+                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Monitor online staff, rebalance client &amp; lead capacity, distribute unassigned accounts, and transfer portfolios.</p>
                 </div>
                 <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open Workload Page</span>
+                  <span>Open Presence &amp; Workload</span>
                   <span>→</span>
                 </div>
               </div>
@@ -2482,513 +2473,669 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         </div>
       )}
 
-      {/* 3. TELECALLER LIVE PRESENCE PAGE */}
-      {(currentView === 'admin-agents' || currentView === 'agents') && (
-        <div className="space-y-6">
-          <PageHeader
-            title="Member Live Presence"
-            subtitle="Real-time monitoring of member availability, online/offline status, and assigned contact counts."
-            action={
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => loadData(true)}
-                  disabled={refreshing}
-                  className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
-                  title="Refresh"
-                >
-                  <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-                </button>
-                <button
-                  onClick={openAdd}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm"
-                >
-                  <UserPlus size={17} />
-                  <span>Add Member</span>
-                </button>
-              </div>
-            }
-          />
-          <div className="space-y-5">
-            {/* Agent Live Grid Header & Presence Filter Tabs */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-bold text-dark-900 dark:text-white flex items-center gap-2">
-                <span>Member Live Roster & Presence</span>
-                <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Live Presence
-                </span>
-              </h3>
-              <p className="text-xs text-dark-500 dark:text-dark-400">
-                Monitor online members, workload distribution, and reassign contacts in real-time
-              </p>
-            </div>
+      {/* 3 & 4 MERGED: LIVE PRESENCE & WORKLOAD BALANCER CONSOLE */}
+      {(currentView === 'admin-agents' ||
+        currentView === 'agents' ||
+        currentView === 'admin-workload' ||
+        currentView === 'workload') &&
+        (() => {
+          const teamMembersList = users.filter((u) => {
+            const r = normalizeRole(u.role);
+            return r === 'member' || r === 'manager';
+          });
+          const onlineCount = teamMembersList.filter((u) => u.isOnline).length;
+          const offlineCount = teamMembersList.length - onlineCount;
+          const teamTotalClients = teamMembersList.reduce((acc, u) => acc + (u.assignedCustomers || 0), 0);
+          const teamTotalLeads = teamMembersList.reduce((acc, u) => acc + (u.assignedLeads || 0), 0);
+          const maxMemberLoad = Math.max(
+            1,
+            ...teamMembersList.map((u) => (u.assignedCustomers || 0) + (u.assignedLeads || 0))
+          );
 
-            {/* Quick presence filter pills */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAgentGridFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  agentGridFilter === 'all'
-                    ? 'bg-primary-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-dark-800 text-dark-600 dark:text-dark-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-50'
-                }`}
-              >
-                All Members ({users.filter((u) => u.role === 'telecaller' || u.role === 'user').length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setAgentGridFilter('online')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  agentGridFilter === 'online'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-dark-800 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Online ({onlineTelecallersCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setAgentGridFilter('offline')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  agentGridFilter === 'offline'
-                    ? 'bg-gray-700 text-white shadow-xs'
-                    : 'bg-white dark:bg-dark-800 text-gray-600 dark:text-gray-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-50'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-gray-400" />
-                Offline ({users.filter((u) => (u.role === 'telecaller' || u.role === 'user') && !u.isOnline).length})
-              </button>
-            </div>
-          </div>
+          const filteredMembers = teamMembersList
+            .filter((member) => {
+              if (agentGridFilter === 'online') return member.isOnline;
+              if (agentGridFilter === 'offline') return !member.isOnline;
+              return true;
+            })
+            .filter((member) => {
+              const q = workloadSearch.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                (member.name || '').toLowerCase().includes(q) ||
+                (member.email || '').toLowerCase().includes(q) ||
+                (member.phone || '').toLowerCase().includes(q)
+              );
+            });
 
-          {/* Agent Live Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {users
-              .filter((u) => u.role === 'telecaller' || u.role === 'user')
-              .filter((agent) => {
-                if (agentGridFilter === 'online') return agent.isOnline;
-                if (agentGridFilter === 'offline') return !agent.isOnline;
-                return true;
-              }).length === 0 ? (
-              <div className="col-span-full bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-12 text-center text-dark-400">
-                <Users size={32} className="mx-auto mb-3 opacity-40" />
-                <p className="font-semibold text-dark-700 dark:text-dark-300">
-                  {agentGridFilter === 'online'
-                    ? 'No members currently online'
-                    : agentGridFilter === 'offline'
-                    ? 'No members currently offline'
-                    : 'No members registered yet'}
-                </p>
-                <p className="text-xs text-dark-400 mt-1">
-                  {agentGridFilter === 'online'
-                    ? 'Members will appear as Online as soon as they log into their portal.'
-                    : 'Registered team members appear in this dashboard.'}
-                </p>
-              </div>
-            ) : (
-              users
-                .filter((u) => u.role === 'telecaller' || u.role === 'user')
-                .filter((agent) => {
-                  if (agentGridFilter === 'online') return agent.isOnline;
-                  if (agentGridFilter === 'offline') return !agent.isOnline;
-                  return true;
-                })
-                .map((agent) => {
-                  const isActive = agent.status === 'active';
-
-                  return (
-                    <div
-                      key={agent._id}
-                      className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-5 shadow-xs flex flex-col justify-between hover:border-dark-300 dark:hover:border-dark-600 transition-colors"
+          return (
+            <div className="space-y-6">
+              <PageHeader
+                title="Live Presence & Workload"
+                subtitle="Monitor real-time team availability, inspect capacity load, and balance clients & leads across employees."
+                action={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => loadData(true)}
+                      disabled={refreshing}
+                      className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs cursor-pointer"
+                      title="Refresh live presence & workload"
                     >
+                      <RefreshCw size={16} className={refreshing ? 'animate-spin text-primary-600' : ''} />
+                    </button>
+                    <button
+                      onClick={openAdd}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-800 dark:text-dark-200 rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                    >
+                      <UserPlus size={15} />
+                      <span>Add Employee</span>
+                    </button>
+                    <button
+                      onClick={() => openAddClientModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                    >
+                      <UserCheck size={15} />
+                      <span>Add Client &amp; Assign</span>
+                    </button>
+                    <button
+                      onClick={() => openTransferModal('')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                    >
+                      <ArrowRightLeft size={15} />
+                      <span>Bulk Transfer</span>
+                    </button>
+                  </div>
+                }
+              />
+
+              {/* Executive KPI Summary Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-white dark:from-dark-800 dark:to-dark-800/70 border border-dark-200 dark:border-dark-700 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-dark-500 dark:text-dark-400">
+                      Team Employees
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-dark-700 text-slate-700 dark:text-slate-200 flex items-center justify-center">
+                      <Users size={16} />
+                    </div>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-black text-dark-900 dark:text-white mt-2">
+                    {teamMembersList.length}
+                  </p>
+                  <p className="text-[11px] text-dark-400 mt-0.5">Active operational roster</p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 to-white dark:from-emerald-950/20 dark:to-dark-800 border border-emerald-200/80 dark:border-emerald-900/50 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                      Online Now
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <Activity size={16} />
+                    </div>
+                  </div>
+                  <div className="flex items-baseline gap-2 mt-2">
+                    <p className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
+                      {onlineCount}
+                    </p>
+                    <span className="text-xs font-semibold text-dark-400">
+                      / {offlineCount} offline
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">Live active sessions</p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-50/70 to-white dark:from-blue-950/20 dark:to-dark-800 border border-blue-200/80 dark:border-blue-900/50 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                      Assigned Load
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                      <ArrowRightLeft size={16} />
+                    </div>
+                  </div>
+                  <div className="flex items-baseline gap-2 mt-2">
+                    <p className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400">
+                      {teamTotalClients + teamTotalLeads}
+                    </p>
+                    <span className="text-[11px] font-semibold text-dark-500 dark:text-dark-400">
+                      {teamTotalClients} clients • {teamTotalLeads} leads
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-blue-700/80 dark:text-blue-400/80 mt-0.5">Distributed across team</p>
+                </div>
+
+                <div
+                  className={`p-4 rounded-2xl border shadow-xs ${
+                    unassignedList.length > 0
+                      ? 'bg-gradient-to-br from-amber-50/90 to-white dark:from-amber-950/30 dark:to-dark-800 border-amber-300 dark:border-amber-800'
+                      : 'bg-white dark:bg-dark-800 border-dark-200 dark:border-dark-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-[11px] font-bold uppercase tracking-wider ${
+                        unassignedList.length > 0
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-dark-500 dark:text-dark-400'
+                      }`}
+                    >
+                      Unassigned Queue
+                    </span>
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                        unassignedList.length > 0
+                          ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600'
+                      }`}
+                    >
+                      {unassignedList.length > 0 ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+                    </div>
+                  </div>
+                  <p
+                    className={`text-2xl sm:text-3xl font-black mt-2 ${
+                      unassignedList.length > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {unassignedList.length}
+                  </p>
+                  <p className="text-[11px] text-dark-500 dark:text-dark-400 mt-0.5">
+                    {unassignedList.length > 0 ? 'Awaiting owner assignment' : 'All accounts balanced'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Unassigned Queue Quick-Assign Bar */}
+              {unassignedList.length > 0 && (
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex-shrink-0 mt-0.5">
+                        <AlertTriangle size={18} />
+                      </div>
                       <div>
-                        {/* Header: Avatar, Name, Live Presence (Clickable) */}
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => openInspector(agent)}
-                              className="relative cursor-pointer group text-left"
-                              title="Click to inspect lead workload and portfolio"
-                            >
-                              <div className="w-12 h-12 rounded-xl bg-blue-600 group-hover:bg-blue-700 group-hover:scale-105 text-white font-bold text-base flex items-center justify-center shadow-xs transition-transform">
-                                {initials(agent.name)}
-                              </div>
-                              <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-dark-800 ${
-                                  agent.isOnline ? 'bg-emerald-500 ring-2 ring-emerald-400/40' : 'bg-gray-400'
-                                }`}
-                                title={agent.isOnline ? 'Online now' : 'Offline'}
-                              />
-                            </button>
-                            <div>
+                        <h4 className="text-sm sm:text-base font-bold text-amber-900 dark:text-amber-200">
+                          {unassignedList.length} Client Account(s) Need Assignment
+                        </h4>
+                        <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                          Assign all unassigned contacts to an active employee in one click.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={unassignedBatchAgentId}
+                        onChange={(e) => setUnassignedBatchAgentId(e.target.value)}
+                        className="px-3 py-2 text-xs sm:text-sm bg-white dark:bg-dark-800 border border-amber-300 dark:border-amber-700 rounded-xl text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="">Select Target Employee...</option>
+                        {telecallers.map((tc) => (
+                          <option key={tc._id} value={tc._id}>
+                            {tc.name} ({tc.assignedCustomers || 0} clients)
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        onClick={handleAssignAllUnassigned}
+                        disabled={isAssigningUnassigned || !unassignedBatchAgentId}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isAssigningUnassigned && <Loader2 size={14} className="animate-spin" />}
+                        Assign All
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Unified Toolbar: Presence Filter Pills + Employee Search + Cards/Table View Switcher */}
+              <div className="bg-white dark:bg-dark-800 p-3 sm:p-4 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAgentGridFilter('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      agentGridFilter === 'all'
+                        ? 'bg-primary-600 text-white shadow-xs'
+                        : 'bg-dark-50 dark:bg-dark-900 text-dark-600 dark:text-dark-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-100'
+                    }`}
+                  >
+                    All ({teamMembersList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgentGridFilter('online')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      agentGridFilter === 'online'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-dark-900 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    Online ({onlineCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgentGridFilter('offline')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      agentGridFilter === 'offline'
+                        ? 'bg-slate-700 text-white shadow-xs'
+                        : 'bg-white dark:bg-dark-900 text-slate-600 dark:text-slate-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-50'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-slate-400" />
+                    Offline ({offlineCount})
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5 w-full lg:w-auto">
+                  <div className="relative flex-1 lg:w-64">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400" />
+                    <input
+                      type="text"
+                      value={workloadSearch}
+                      onChange={(e) => setWorkloadSearch(e.target.value)}
+                      placeholder="Search employee name, email, phone..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-dark-200 dark:border-dark-700 bg-dark-50/50 dark:bg-dark-900 text-xs text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+
+                  <div className="inline-flex rounded-xl p-1 bg-dark-100 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setWorkloadViewMode('cards')}
+                      className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                        workloadViewMode === 'cards'
+                          ? 'bg-white dark:bg-dark-800 text-primary-600 shadow-2xs'
+                          : 'text-dark-500 hover:text-dark-800 dark:hover:text-white'
+                      }`}
+                      title="Cards view"
+                    >
+                      <LayoutGrid size={14} />
+                      <span className="hidden sm:inline">Cards</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkloadViewMode('table')}
+                      className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                        workloadViewMode === 'table'
+                          ? 'bg-white dark:bg-dark-800 text-primary-600 shadow-2xs'
+                          : 'text-dark-500 hover:text-dark-800 dark:hover:text-white'
+                      }`}
+                      title="Capacity Table view"
+                    >
+                      <List size={14} />
+                      <span className="hidden sm:inline">Table</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Empty State */}
+              {filteredMembers.length === 0 ? (
+                <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-12 text-center text-dark-400">
+                  <Users size={34} className="mx-auto mb-3 opacity-40" />
+                  <p className="font-bold text-dark-700 dark:text-dark-300">
+                    No matching employees found
+                  </p>
+                  <p className="text-xs text-dark-400 mt-1">
+                    {agentGridFilter === 'online'
+                      ? 'Employees will show Online as soon as they sign in.'
+                      : 'Adjust your presence filter or search query.'}
+                  </p>
+                </div>
+              ) : workloadViewMode === 'table' ? (
+                /* COMPACT WORKLOAD & PRESENCE TABLE VIEW */
+                <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead>
+                        <tr className="bg-dark-50 dark:bg-dark-900/60 border-b border-dark-200 dark:border-dark-700 text-dark-500 dark:text-dark-400 uppercase font-bold">
+                          <th className="py-3 px-4">Employee</th>
+                          <th className="py-3 px-4">Presence</th>
+                          <th className="py-3 px-4">Account</th>
+                          <th className="py-3 px-4">Clients</th>
+                          <th className="py-3 px-4">Leads</th>
+                          <th className="py-3 px-4">Workload Balance</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-dark-100 dark:divide-dark-700/60">
+                        {filteredMembers.map((member) => {
+                          const isActive = member.status === 'active';
+                          const totalLoad = (member.assignedCustomers || 0) + (member.assignedLeads || 0);
+                          const loadPct = Math.min(100, Math.round((totalLoad / maxMemberLoad) * 100));
+                          return (
+                            <tr key={member._id} className="hover:bg-dark-50/70 dark:hover:bg-dark-700/40 transition-colors">
+                              <td className="py-3 px-4">
+                                <button
+                                  type="button"
+                                  onClick={() => openInspector(member)}
+                                  className="flex items-center gap-2.5 text-left cursor-pointer group"
+                                >
+                                  <div className="w-8 h-8 rounded-lg bg-primary-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                                    {initials(member.name)}
+                                  </div>
+                                  <div>
+                                    <p className="font-bold text-dark-900 dark:text-white group-hover:text-primary-600">
+                                      {member.name}
+                                    </p>
+                                    <p className="text-[11px] text-dark-400">{member.email}</p>
+                                  </div>
+                                </button>
+                              </td>
+                              <td className="py-3 px-4">
+                                {member.isOnline ? (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    Online
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-dark-700 dark:text-slate-400">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                                    Offline
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStatus(member)}
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer ${
+                                    isActive
+                                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                      : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Paused'}
+                                </button>
+                              </td>
+                              <td className="py-3 px-4 font-bold text-blue-600 dark:text-blue-400">
+                                {member.assignedCustomers || 0}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-emerald-600 dark:text-emerald-400">
+                                {member.assignedLeads || 0}
+                              </td>
+                              <td className="py-3 px-4 min-w-[140px]">
+                                <div className="flex items-center gap-2">
+                                  <div className="flex-1 h-2 bg-dark-100 dark:bg-dark-700 rounded-full overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        loadPct >= 80 ? 'bg-amber-500' : loadPct >= 40 ? 'bg-blue-600' : 'bg-emerald-500'
+                                      }`}
+                                      style={{ width: `${loadPct}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-[11px] font-mono text-dark-500 dark:text-dark-400 w-7 text-right">
+                                    {totalLoad}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openInspector(member)}
+                                    className="px-2.5 py-1 rounded-lg border border-dark-200 dark:border-dark-700 hover:bg-dark-100 dark:hover:bg-dark-700 font-semibold cursor-pointer"
+                                  >
+                                    Inspect
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openAssignTaskModal(member._id, member.name)}
+                                    className="px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold cursor-pointer"
+                                  >
+                                    Task
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openTransferModal(member._id)}
+                                    className="px-2.5 py-1 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-700 dark:text-primary-300 hover:bg-primary-100 font-semibold cursor-pointer"
+                                  >
+                                    Transfer
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                /* REDESIGNED UNIFIED EMPLOYEE PRESENCE & CAPACITY CARDS */
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {filteredMembers.map((member) => {
+                    const isActive = member.status === 'active';
+                    const clientsCount = member.assignedCustomers || 0;
+                    const leadsCount = member.assignedLeads || 0;
+                    const totalLoad = clientsCount + leadsCount;
+                    const loadPct = Math.min(100, Math.round((totalLoad / maxMemberLoad) * 100));
+                    const loadLabel =
+                      totalLoad === 0 ? 'Idle' : loadPct >= 80 ? 'High Load' : loadPct >= 40 ? 'Balanced' : 'Light';
+
+                    return (
+                      <div
+                        key={member._id}
+                        className="relative bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 overflow-hidden shadow-xs hover:shadow-md hover:border-primary-300 dark:hover:border-primary-700 transition-all flex flex-col justify-between"
+                      >
+                        {/* Top status accent line */}
+                        <div
+                          className={`h-1.5 w-full ${
+                            member.isOnline ? 'bg-gradient-to-r from-emerald-500 to-teal-400' : 'bg-dark-200 dark:bg-dark-700'
+                          }`}
+                        />
+
+                        <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                          {/* Top Row: Avatar, Name, Role & Presence Pill */}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
                               <button
                                 type="button"
-                                onClick={() => openInspector(agent)}
-                                className="font-bold text-dark-900 dark:text-white text-base hover:text-primary-600 dark:hover:text-primary-400 cursor-pointer transition-colors text-left"
-                                title="Click to inspect lead workload and portfolio"
+                                onClick={() => openInspector(member)}
+                                className="relative cursor-pointer group shrink-0"
+                                title="Click to inspect portfolio & leads"
                               >
-                                {agent.name}
-                              </button>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRoleClick(agent)}
-                                  className="text-xs font-semibold text-dark-500 hover:text-primary-600 dark:text-dark-400 dark:hover:text-primary-400 cursor-pointer hover:underline transition-colors capitalize"
-                                  title="Click to change user role"
-                                >
-                                  {agent.role === 'telecaller' ? 'Telecaller' : agent.role === 'admin' ? 'Admin' : agent.role === 'manager' ? 'Manager' : agent.role ? agent.role.charAt(0).toUpperCase() + agent.role.slice(1) : 'Member'}
-                                </button>
-                                <span className="text-dark-300">•</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleStatus(agent)}
-                                  className={`text-[11px] font-semibold cursor-pointer hover:underline transition-colors ${
-                                    isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'
+                                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 group-hover:scale-105 text-white font-bold text-sm flex items-center justify-center shadow-xs transition-transform">
+                                  {initials(member.name)}
+                                </div>
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-dark-800 ${
+                                    member.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                                   }`}
-                                  title={isActive ? 'Click to deactivate agent' : 'Click to activate agent'}
+                                />
+                              </button>
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openInspector(member)}
+                                  className="font-bold text-dark-900 dark:text-white text-sm sm:text-base hover:text-primary-600 dark:hover:text-primary-400 truncate block text-left cursor-pointer"
                                 >
-                                  {isActive ? 'Active Account' : 'Disabled'}
+                                  {member.name}
                                 </button>
+                                <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRoleClick(member)}
+                                    className="font-semibold text-dark-500 hover:text-primary-600 dark:text-dark-400 capitalize hover:underline cursor-pointer"
+                                    title="Change role"
+                                  >
+                                    {member.role === 'telecaller' ? 'Employee' : member.role || 'Employee'}
+                                  </button>
+                                  <span className="text-dark-300">•</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleStatus(member)}
+                                    className={`font-semibold hover:underline cursor-pointer ${
+                                      isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
+                                    }`}
+                                  >
+                                    {isActive ? 'Active' : 'Paused'}
+                                  </button>
+                                </div>
                               </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setAgentGridFilter(member.isOnline ? 'online' : 'offline')}
+                              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                                member.isOnline
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-dark-700 dark:text-slate-400 dark:border-dark-600'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  member.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
+                              />
+                              {member.isOnline ? 'Online' : 'Offline'}
+                            </button>
+                          </div>
+
+                          {/* Contact Pills */}
+                          <div className="p-2.5 rounded-xl bg-dark-50/70 dark:bg-dark-900/40 border border-dark-100 dark:border-dark-700/60 space-y-1.5 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Mail size={12} className="text-dark-400 shrink-0" />
+                              <a
+                                href={`mailto:${member.email}`}
+                                className="font-medium text-dark-700 dark:text-dark-300 hover:text-primary-600 truncate"
+                              >
+                                {member.email}
+                              </a>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Phone size={12} className="text-dark-400 shrink-0" />
+                              {member.phone ? (
+                                <a
+                                  href={`tel:${member.phone}`}
+                                  className="font-medium text-dark-700 dark:text-dark-300 hover:text-primary-600"
+                                >
+                                  {member.phone}
+                                </a>
+                              ) : (
+                                <span className="text-dark-400 italic text-[11px]">No phone added</span>
+                              )}
                             </div>
                           </div>
 
-                          {/* Live Presence Pill (Clickable Filter) */}
-                          <button
-                            type="button"
-                            onClick={() => setAgentGridFilter(agent.isOnline ? 'online' : 'offline')}
-                            className="cursor-pointer active:scale-95 transition-transform"
-                            title={`Click to filter ${agent.isOnline ? 'Online' : 'Offline'} members`}
-                          >
-                            {agent.isOnline ? (
-                              <span
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs transition-colors"
-                              >
-                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                                Online
+                          {/* Capacity Progress Bar */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold text-dark-500 dark:text-dark-400 uppercase tracking-wider">
+                                Workload Capacity
                               </span>
-                            ) : (
                               <span
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-600 dark:bg-dark-700 dark:hover:bg-dark-600 dark:text-gray-400 border border-gray-200 dark:border-dark-600 transition-colors"
+                                className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                                  totalLoad === 0
+                                    ? 'bg-slate-100 text-slate-600 dark:bg-dark-700 dark:text-slate-300'
+                                    : loadPct >= 80
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                                }`}
                               >
-                                <span className="w-2 h-2 rounded-full bg-gray-400" />
-                                Offline
+                                {loadLabel} ({totalLoad})
                               </span>
-                            )}
-                          </button>
-                        </div>
+                            </div>
+                            <div className="h-2 w-full bg-dark-100 dark:bg-dark-700 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  loadPct >= 80
+                                    ? 'bg-amber-500'
+                                    : loadPct >= 40
+                                    ? 'bg-blue-600'
+                                    : 'bg-emerald-500'
+                                }`}
+                                style={{ width: `${Math.max(loadPct, totalLoad > 0 ? 8 : 0)}%` }}
+                              />
+                            </div>
+                          </div>
 
-                        {/* Agent Contact Details (Clean responsive rows) */}
-                        <div className="mt-4 p-3 rounded-xl bg-dark-50/60 dark:bg-dark-900/40 border border-dark-100 dark:border-dark-700/60 space-y-2">
-                          <div className="flex items-start gap-2 text-xs">
-                            <Mail size={13} className="text-dark-400 mt-0.5 shrink-0" />
-                            <a
-                              href={`mailto:${agent.email}`}
-                              className="font-semibold text-dark-800 dark:text-dark-200 hover:text-primary-600 dark:hover:text-primary-400 break-all transition-colors leading-tight"
-                              title={`Click to send email to ${agent.email}`}
+                          {/* Clickable Portfolio Counters */}
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => openInspector(member)}
+                              className="p-3 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 dark:bg-blue-950/30 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-900/50 text-left transition-colors cursor-pointer group"
                             >
-                              {agent.email}
-                            </a>
+                              <div className="flex items-center justify-between text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                                <span>Clients</span>
+                                <ExternalLink size={10} className="opacity-50" />
+                              </div>
+                              <p className="text-xl font-black text-blue-700 dark:text-blue-300 mt-0.5">
+                                {clientsCount}
+                              </p>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openInspector(member)}
+                              className="p-3 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-900/50 text-left transition-colors cursor-pointer group"
+                            >
+                              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                <span>Active Leads</span>
+                                <ExternalLink size={10} className="opacity-50" />
+                              </div>
+                              <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                                {leadsCount}
+                              </p>
+                            </button>
                           </div>
-                          <div className="flex items-center gap-2 text-xs">
-                            <Phone size={13} className="text-dark-400 shrink-0" />
-                            {agent.phone ? (
-                              <a
-                                href={`tel:${agent.phone}`}
-                                className="font-semibold text-dark-800 dark:text-dark-200 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
-                                title={`Click to call ${agent.phone}`}
-                              >
-                                {agent.phone}
-                              </a>
-                            ) : (
-                              <span className="font-medium text-dark-400 italic">No phone configured</span>
-                            )}
+
+                          {/* Unified Quick Action Bar */}
+                          <div className="pt-3 border-t border-dark-100 dark:border-dark-700/60 grid grid-cols-4 gap-1.5 text-[11px] font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => openInspector(member)}
+                              className="py-1.5 px-2 rounded-lg border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 transition-colors cursor-pointer text-center"
+                              title="Inspect portfolio"
+                            >
+                              Inspect
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openAssignTaskModal(member._id, member.name)}
+                              className="py-1.5 px-2 rounded-lg border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer text-center"
+                              title="Assign follow-up task"
+                            >
+                              + Task
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openTransferModal(member._id)}
+                              className="py-1.5 px-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 transition-colors cursor-pointer text-center"
+                              title="Transfer workload to another employee"
+                            >
+                              Transfer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(member)}
+                              className={`py-1.5 px-2 rounded-lg transition-colors cursor-pointer text-center ${
+                                isActive
+                                  ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'
+                                  : 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40'
+                              }`}
+                              title={isActive ? 'Pause employee' : 'Activate employee'}
+                            >
+                              {isActive ? 'Pause' : 'Enable'}
+                            </button>
                           </div>
                         </div>
-
-                        {/* Stats metrics: Assigned Leads & Assigned Users (Clickable Buttons) */}
-                        <div className="grid grid-cols-2 gap-3 mt-4">
-                          <button
-                            type="button"
-                            onClick={() => openInspector(agent)}
-                            className="p-3.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 border border-emerald-200 hover:border-emerald-300 dark:border-emerald-900/50 dark:hover:border-emerald-800 text-center shadow-2xs transition-all cursor-pointer active:scale-95 group"
-                            title="Click to view assigned leads and manage workload"
-                          >
-                            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform">
-                              {agent.assignedLeads || 0}
-                            </p>
-                            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mt-0.5 flex items-center justify-center gap-1">
-                              <Activity size={12} /> Assigned Leads
-                              <ExternalLink size={10} className="opacity-40 ml-0.5" />
-                            </p>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => openInspector(agent)}
-                            className="p-3.5 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 dark:bg-blue-950/30 dark:hover:bg-blue-900/50 border border-blue-200 hover:border-blue-300 dark:border-blue-900/50 dark:hover:border-blue-800 text-center shadow-2xs transition-all cursor-pointer active:scale-95 group"
-                            title="Click to inspect assigned user accounts and reassign users"
-                          >
-                            <p className="text-2xl font-black text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
-                              {agent.assignedCustomers || 0}
-                            </p>
-                            <p className="text-xs font-bold text-blue-700 dark:text-blue-300 mt-0.5 flex items-center justify-center gap-1">
-                              <Users size={12} /> Assigned Clients
-                              <ExternalLink size={10} className="opacity-40 ml-0.5" />
-                            </p>
-                          </button>
-                        </div>
                       </div>
-
-                      {/* Actions */}
-                      <div className="mt-5 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between gap-2">
-                        <button
-                          onClick={() => {
-                            setTransferForm({ fromUserId: agent._id, toUserId: '' });
-                            setIsTransferModalOpen(true);
-                          }}
-                          className="flex-1 py-1.5 px-3 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors border border-amber-200 dark:border-amber-900/50 cursor-pointer"
-                        >
-                          Reassign Workload
-                        </button>
-                        <button
-                          onClick={() => handleToggleStatus(agent)}
-                          className={`p-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                            isActive
-                              ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'
-                              : 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40'
-                          }`}
-                          title={isActive ? 'Deactivate Agent' : 'Activate Agent'}
-                        >
-                          {isActive ? 'Pause' : 'Activate'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-            )}
-          </div>
-          </div>
-        </div>
-      )}
-
-      {/* 4. WORKLOAD & REASSIGNMENT PAGE */}
-      {(currentView === 'admin-workload' || currentView === 'workload') && (
-        <div className="space-y-6">
-          <PageHeader
-            title="Workload Balancer & Reassignment"
-            subtitle="Rebalance user portfolios and distribute unassigned accounts across your telecalling team."
-            action={
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => loadData(true)}
-                  disabled={refreshing}
-                  className="p-2.5 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs cursor-pointer"
-                  title="Refresh"
-                >
-                  <RefreshCw size={17} className={refreshing ? 'animate-spin text-primary-600' : ''} />
-                </button>
-                <button
-                  onClick={() => openAddClientModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer"
-                >
-                  <UserCheck size={16} />
-                  <span>Add Client & Assign</span>
-                </button>
-                <button
-                  onClick={() => openTransferModal('')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer"
-                >
-                  <ArrowRightLeft size={16} />
-                  <span>Bulk Transfer Clients</span>
-                </button>
-              </div>
-            }
-          />
-          <div className="space-y-6">
-          {/* Unassigned User Alert Queue */}
-          {unassignedList.length > 0 && (
-            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-5 shadow-xs">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex-shrink-0 mt-0.5">
-                    <AlertTriangle size={20} />
-                  </div>
-                  <div>
-                    <h4 className="text-base font-bold text-amber-900 dark:text-amber-200">
-                      {unassignedList.length} User Account(s) Are Currently Unassigned!
-                    </h4>
-                    <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                      These users are not being actively nurtured by any agent. Distribute them now in one click.
-                    </p>
-                  </div>
+                    );
+                  })}
                 </div>
-
-                <div className="flex items-center gap-2 self-start md:self-auto">
-                  <select
-                    value={unassignedBatchAgentId}
-                    onChange={(e) => setUnassignedBatchAgentId(e.target.value)}
-                    className="px-3 py-2 text-xs sm:text-sm bg-white dark:bg-dark-800 border border-amber-300 dark:border-amber-700 rounded-xl text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">Select Target User...</option>
-                    {telecallers.map((tc) => (
-                      <option key={tc._id} value={tc._id}>
-                        {tc.name} ({tc.assignedCustomers || 0} users)
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    onClick={handleAssignAllUnassigned}
-                    disabled={isAssigningUnassigned || !unassignedBatchAgentId}
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs sm:text-sm rounded-xl transition-colors shadow-xs disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {isAssigningUnassigned && <Loader2 size={14} className="animate-spin" />}
-                    Assign All to User
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
-          )}
-
-          {/* Workload Banner & Quick Action */}
-          <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-5 sm:p-6 shadow-sm">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-lg font-bold text-dark-900 dark:text-white flex items-center gap-2">
-                  <ArrowRightLeft className="text-primary-600" size={20} />
-                  User Workload Balancer & Reassignment Tool
-                </h3>
-                <p className="text-xs sm:text-sm text-dark-500 dark:text-dark-400 mt-1 max-w-2xl">
-                  Rebalance user portfolios or instantly transfer all assigned accounts and active leads when a member is on leave, reassigned, or inactive.
-                </p>
-              </div>
-              <button
-                onClick={() => openTransferModal('')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm self-start md:self-auto"
-              >
-                <ArrowRightLeft size={16} />
-                Bulk Transfer Clients
-              </button>
-            </div>
-          </div>
-
-          {/* Telecaller Workload Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {users
-              .filter((u) => u.role === 'telecaller')
-              .map((tc) => (
-                <div
-                  key={tc._id}
-                  className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-5 shadow-xs flex flex-col justify-between hover:border-dark-300 dark:hover:border-dark-600 transition-colors"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => openInspector(tc)}
-                          className="w-10 h-10 rounded-xl bg-primary-50 hover:bg-primary-100 dark:bg-primary-950/50 dark:hover:bg-primary-900/60 text-primary-600 dark:text-primary-400 font-bold flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-                          title="Click to inspect workload portfolio"
-                        >
-                          {initials(tc.name)}
-                        </button>
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => openInspector(tc)}
-                            className="font-bold text-dark-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 transition-colors text-left cursor-pointer"
-                            title="Click to inspect workload portfolio"
-                          >
-                            {tc.name}
-                          </button>
-                          <p className="text-xs text-dark-500 dark:text-dark-400">{tc.email}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(tc)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-all hover:opacity-80 active:scale-95 ${
-                          tc.status === 'active'
-                            ? 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300'
-                            : 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
-                        }`}
-                        title={`Click to ${tc.status === 'active' ? 'pause' : 'activate'} user account`}
-                      >
-                        {tc.status.toUpperCase()}
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-dark-100 dark:border-dark-700/60">
-                      <button
-                        type="button"
-                        onClick={() => openInspector(tc)}
-                        className="bg-dark-50 hover:bg-dark-100/80 dark:bg-dark-900/40 dark:hover:bg-dark-800/80 p-3 rounded-xl border border-dark-100 hover:border-dark-200 dark:border-dark-700/50 text-left transition-all cursor-pointer active:scale-95 group"
-                        title="Click to inspect assigned user accounts"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-dark-500 dark:text-dark-400">Assigned Users</span>
-                          <ExternalLink size={10} className="opacity-40" />
-                        </div>
-                        <p className="text-xl font-bold text-dark-900 dark:text-white mt-0.5 group-hover:text-primary-600 transition-colors">
-                          {tc.assignedCustomers || 0}
-                        </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openInspector(tc)}
-                        className="bg-dark-50 hover:bg-dark-100/80 dark:bg-dark-900/40 dark:hover:bg-dark-800/80 p-3 rounded-xl border border-dark-100 hover:border-dark-200 dark:border-dark-700/50 text-left transition-all cursor-pointer active:scale-95 group"
-                        title="Click to inspect active leads"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-dark-500 dark:text-dark-400">Active Leads</span>
-                          <ExternalLink size={10} className="opacity-40" />
-                        </div>
-                        <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                          {tc.assignedLeads || 0}
-                        </p>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between gap-2">
-                    <button
-                      onClick={() => openInspector(tc)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-300 text-xs font-semibold transition-colors"
-                      title="Inspect user clients list"
-                    >
-                      <Users size={13} />
-                      Inspect Portfolio
-                    </button>
-
-                    <button
-                      onClick={() => openAssignTaskModal(tc._id, tc.name)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors"
-                      title="Assign task to this lead"
-                    >
-                      <CheckSquare size={13} />
-                      Assign Task
-                    </button>
-
-                    <button
-                      onClick={() => openTransferModal(tc._id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-semibold transition-colors"
-                    >
-                      <ArrowRightLeft size={13} />
-                      Transfer All
-                    </button>
-                  </div>
-                </div>
-              ))}
-          </div>
-          </div>
-        </div>
-      )}
+          );
+        })()}
 
       {/* 4b. CALLER PROGRESS REPORTS PAGE */}
       {(currentView === 'admin-reports' || currentView === 'reports') && (
