@@ -1369,46 +1369,6 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
 
               <div
-                onClick={() => handleNavigate('admin-audit')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                    <Clock size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">Audit Stream</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">Audit Activity Log</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">Chronological activity logs across calls, WhatsApp messages, and email dispatch.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open Audit Log</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleNavigate('admin-system')}
-                className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center">
-                    <Database size={20} />
-                  </div>
-                  <span className="text-xs font-bold text-dark-500 dark:text-dark-400">Healthy</span>
-                </div>
-                <div className="mt-4">
-                  <h4 className="font-bold text-base text-dark-900 dark:text-white">System Diagnostics</h4>
-                  <p className="text-xs text-dark-500 dark:text-dark-400 mt-1">SMTP email deliverability verification tool, API connections, and database status.</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-dark-100 dark:border-dark-700/60 flex items-center justify-between text-xs font-semibold text-primary-600 dark:text-primary-400">
-                  <span>Open Diagnostics</span>
-                  <span>→</span>
-                </div>
-              </div>
-
-              <div
                 onClick={() => handleNavigate('wallet')}
                 className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-xs cursor-pointer hover:border-dark-300 dark:hover:border-dark-600 transition-colors flex flex-col justify-between"
               >
