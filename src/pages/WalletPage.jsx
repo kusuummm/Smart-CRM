@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Wallet,
   ChevronDown,
@@ -21,6 +21,7 @@ import {
   Check,
   RefreshCw,
   AlertCircle,
+  AlertTriangle,
   Search,
   Filter,
 } from 'lucide-react';
@@ -90,12 +91,17 @@ export default function WalletPage({ onNavigate }) {
   const rechargeOptions = [200, 500, 1000, 2000, 5000];
   const [selectedRecharge, setSelectedRecharge] = useState(200);
   const [customRecharge, setCustomRecharge] = useState('');
+  const [paymentTab, setPaymentTab] = useState('upi_qr'); // 'upi_qr' | 'gateway'
+  const [copiedField, setCopiedField] = useState(null);
 
   // Order & Gateway state
   const [isGeneratingOrder, setIsGeneratingOrder] = useState(false);
   const [orderData, setOrderData] = useState(null);
   const [orderError, setOrderError] = useState('');
+  const [gatewayWarning, setGatewayWarning] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const orderRequestIdRef = useRef(0);
+  const customDebounceRef = useRef(null);
 
   // Live Database Transactions Ledger
   const [transactions, setTransactions] = useState([]);
@@ -154,9 +160,11 @@ export default function WalletPage({ onNavigate }) {
     return selectedRecharge || 200;
   }, [customRecharge, selectedRecharge]);
 
-  // Fetch Dynamic Server Order when amount or modal changes (no client-side fake order fallback)
+  // Fetch Dynamic Server Order & UPI QR when amount or modal changes (no client-side fake order fallback)
   const loadOrder = useCallback(async (amt) => {
+    const reqId = ++orderRequestIdRef.current;
     if (!amt || amt < 10) {
+      setIsGeneratingOrder(false);
       setOrderData(null);
       setOrderError('Minimum wallet recharge amount is ₹10.');
       return;
@@ -165,6 +173,7 @@ export default function WalletPage({ onNavigate }) {
     setOrderError('');
     try {
       const res = await createWalletOrder({ amount: amt });
+      if (reqId !== orderRequestIdRef.current) return;
       if (res?.success) {
         setOrderData(res);
       } else {
@@ -172,35 +181,69 @@ export default function WalletPage({ onNavigate }) {
         setOrderError(res?.message || 'Unable to initialize payment order.');
       }
     } catch (err) {
+      if (reqId !== orderRequestIdRef.current) return;
       setOrderData(null);
       setOrderError(err.response?.data?.message || 'Unable to connect to payment server.');
     } finally {
-      setIsGeneratingOrder(false);
+      if (reqId === orderRequestIdRef.current) {
+        setIsGeneratingOrder(false);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (customDebounceRef.current) clearTimeout(customDebounceRef.current);
+    };
   }, []);
 
   // When Add Money modal opens, generate order for current amount
   const handleOpenAddMoney = () => {
+    setGatewayWarning(false);
+    setPaymentTab('upi_qr');
     setIsAddMoneyOpen(true);
     loadOrder(effectiveAmount);
   };
 
-  // When user selects a different amount, regenerate order
+  // When user selects a different amount, regenerate order and QR immediately
   const handleSelectAmount = (amt) => {
+    if (customDebounceRef.current) clearTimeout(customDebounceRef.current);
+    setGatewayWarning(false);
     setSelectedRecharge(amt);
     setCustomRecharge('');
     loadOrder(amt);
   };
 
   const handleCustomAmountChange = (val) => {
+    if (customDebounceRef.current) clearTimeout(customDebounceRef.current);
+    setGatewayWarning(false);
     setCustomRecharge(val);
     const num = parseFloat(val);
+    if (!val.trim()) {
+      loadOrder(selectedRecharge || 200);
+      return;
+    }
     if (!isNaN(num) && num >= 10) {
-      loadOrder(num);
-    } else if (val.trim()) {
+      setIsGeneratingOrder(true);
+      setOrderError('');
+      customDebounceRef.current = setTimeout(() => {
+        loadOrder(num);
+      }, 300);
+    } else {
+      orderRequestIdRef.current += 1;
+      setIsGeneratingOrder(false);
       setOrderData(null);
       setOrderError('Minimum wallet recharge amount is ₹10.');
     }
+  };
+
+  const handleCopy = (text, field) => {
+    try {
+      navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 2000);
+      addToast('Copied to clipboard!', 'info');
+    } catch {}
   };
 
   // Verify & Complete Payment ONLY using authoritative Razorpay payment proof + server response
@@ -251,12 +294,15 @@ export default function WalletPage({ onNavigate }) {
     const serverOrderId = orderData?.orderId || orderData?.order?.id;
 
     if (!orderData?.gatewayConfigured || !keyId || !serverOrderId) {
+      setGatewayWarning(true);
       addToast(
-        'Live payment gateway is not configured on the server. Wallet balance cannot be credited without a verified payment.',
-        'error'
+        'Please configure Razorpay payment gateway credentials (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) on the backend server to complete live payments.',
+        'warning'
       );
       return;
     }
+
+    setGatewayWarning(false);
 
     setIsProcessingPayment(true);
     const loadScript = () =>
@@ -782,22 +828,49 @@ export default function WalletPage({ onNavigate }) {
               </div>
             </div>
 
-            {/* Step 2: Verified Payment Gateway Checkout */}
+            {/* Step 2: Dynamic UPI QR & Razorpay Checkout */}
             <div className="space-y-3 pt-2 border-t border-dark-100 dark:border-dark-700">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold text-dark-800 dark:text-dark-200">
-                  2. Verified Payment Checkout
+                  2. Choose Payment Method
                 </label>
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
                   <ShieldCheck size={12} />
-                  Gateway Verified Only
+                  Amount: ₹{effectiveAmount}
                 </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 bg-dark-100 dark:bg-dark-900 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setPaymentTab('upi_qr')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    paymentTab === 'upi_qr'
+                      ? 'bg-white dark:bg-dark-800 text-blue-600 shadow-2xs'
+                      : 'text-dark-500 hover:text-dark-800 dark:hover:text-dark-200'
+                  }`}
+                >
+                  <QrCode size={14} />
+                  <span>Dynamic UPI QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentTab('gateway')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    paymentTab === 'gateway'
+                      ? 'bg-white dark:bg-dark-800 text-blue-600 shadow-2xs'
+                      : 'text-dark-500 hover:text-dark-800 dark:hover:text-dark-200'
+                  }`}
+                >
+                  <CreditCard size={14} />
+                  <span>Razorpay Checkout</span>
+                </button>
               </div>
 
               {isGeneratingOrder ? (
                 <div className="bg-dark-50/70 dark:bg-dark-900/40 p-6 rounded-2xl border border-dark-200 dark:border-dark-700 flex items-center justify-center gap-2 text-xs text-dark-500">
                   <RefreshCw size={15} className="animate-spin text-blue-600" />
-                  <span>Creating secure server payment order...</span>
+                  <span>Generating payment QR &amp; order for ₹{effectiveAmount}...</span>
                 </div>
               ) : orderError ? (
                 <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
@@ -807,30 +880,104 @@ export default function WalletPage({ onNavigate }) {
                     <p>{orderError}</p>
                   </div>
                 </div>
-              ) : orderData?.gatewayConfigured && orderData?.keyId ? (
+              ) : paymentTab === 'upi_qr' ? (
+                <div className="bg-dark-50/70 dark:bg-dark-900/40 p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 justify-center">
+                    <div className="bg-white p-3 rounded-2xl border border-dark-200 shadow-xs flex flex-col items-center shrink-0">
+                      {orderData?.upi?.qrCode ? (
+                        <img
+                          src={orderData.upi.qrCode}
+                          alt={`Dynamic UPI QR Code for ₹${orderData?.upi?.amount ?? effectiveAmount}`}
+                          className="w-40 h-40 object-contain rounded-lg"
+                        />
+                      ) : (
+                        <div className="w-40 h-40 flex flex-col items-center justify-center text-dark-400 gap-2">
+                          <QrCode size={36} className="text-blue-600" />
+                          <span className="text-[11px] font-medium text-center">Scan with any UPI App</span>
+                        </div>
+                      )}
+                      <p className="text-[11px] font-bold text-dark-700 mt-1.5 uppercase tracking-tight">
+                        Scan to Pay ₹{orderData?.upi?.amount ?? effectiveAmount}
+                      </p>
+                    </div>
+
+                    <div className="flex-1 space-y-2.5 text-xs w-full">
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-dark-400 text-[11px]">Payee VPA:</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(orderData?.upi?.vpa || 'paymanent@upi', 'vpa')}
+                            className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer"
+                          >
+                            {copiedField === 'vpa' ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                            <span>{copiedField === 'vpa' ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <p className="font-mono font-bold text-dark-900 dark:text-white text-xs truncate">
+                          {orderData?.upi?.vpa || 'paymanent@upi'}
+                        </p>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 flex items-center justify-between">
+                        <div>
+                          <span className="text-dark-400 text-[11px]">Selected QR Amount:</span>
+                          <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                            ₹{orderData?.upi?.amount ?? effectiveAmount}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(String(orderData?.upi?.amount ?? effectiveAmount), 'amount')}
+                          className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer"
+                        >
+                          {copiedField === 'amount' ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                          <span>{copiedField === 'amount' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+
+                      {orderData?.upi?.url && (
+                        <a
+                          href={orderData.upi.url}
+                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                        >
+                          <Smartphone size={14} />
+                          <span>Open UPI App (₹{orderData?.upi?.amount ?? effectiveAmount})</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
                 <div className="bg-dark-50/70 dark:bg-dark-900/40 p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-dark-500 dark:text-dark-400">Server Order ID:</span>
-                    <span className="font-mono font-bold text-dark-900 dark:text-white">{orderData.orderId}</span>
+                    <span className="font-mono font-bold text-dark-900 dark:text-white">
+                      {orderData?.orderId || 'Pending'}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-dark-500 dark:text-dark-400">Payable Amount:</span>
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">₹{effectiveAmount}</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                      ₹{orderData?.upi?.amount ?? effectiveAmount}
+                    </span>
                   </div>
                   <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900 text-[11px] text-blue-800 dark:text-blue-300 flex items-start gap-2">
                     <ShieldCheck size={16} className="shrink-0 text-blue-600 mt-0.5" />
                     <span>
-                      Supports UPI (GPay / PhonePe / Paytm / QR), Credit &amp; Debit Cards, and NetBanking via Razorpay. Wallet balance is credited only after payment capture is verified.
+                      Supports UPI (GPay / PhonePe / Paytm / QR), Credit &amp; Debit Cards, and NetBanking via Razorpay. Wallet balance is credited automatically once payment capture is verified.
                     </span>
                   </div>
                 </div>
-              ) : (
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
-                  <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-600" />
+              )}
+
+              {gatewayWarning && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
                   <div className="space-y-1">
-                    <p className="font-bold">Live Payment Gateway Not Configured</p>
+                    <p className="font-bold">Add Payment Gateway to Complete Payment</p>
                     <p className="leading-relaxed">
-                      Online payments require live Razorpay credentials (<code className="font-mono">RAZORPAY_KEY_ID</code> &amp; <code className="font-mono">RAZORPAY_KEY_SECRET</code>) on the backend server. Money cannot be added to the wallet without a verified payment.
+                      Razorpay checkout is not active yet because <code className="font-mono">RAZORPAY_KEY_ID</code> and <code className="font-mono">RAZORPAY_KEY_SECRET</code> are not configured on the backend server. Please add your Razorpay payment gateway credentials to enable live payments and wallet top-ups.
                     </p>
                   </div>
                 </div>
@@ -853,8 +1000,8 @@ export default function WalletPage({ onNavigate }) {
                   isProcessingPayment ||
                   isGeneratingOrder ||
                   Boolean(orderError) ||
-                  !orderData?.gatewayConfigured ||
-                  !orderData?.keyId
+                  !effectiveAmount ||
+                  effectiveAmount < 10
                 }
                 onClick={handleLaunchRazorpay}
                 className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
