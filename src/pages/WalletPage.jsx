@@ -28,7 +28,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
-import { getWallet, createWalletOrder, rechargeWallet } from '../api/wallet';
+import { getWallet, getPricingCatalog, createWalletOrder, rechargeWallet } from '../api/wallet';
 import { isAdminOrOwner } from '../utils/permissions';
 import { parseCleanBalance, formatCurrency } from '../utils/balance';
 
@@ -47,8 +47,23 @@ export default function WalletPage({ onNavigate }) {
     }
   }, [canManageWallet, onNavigate]);
 
-  // Organizations
-  const [selectedOrg, setSelectedOrg] = useState('Main Organization');
+  // Organizations (derived dynamically from user profile)
+  const orgOptions = useMemo(() => {
+    const names = [
+      user?.organizationName,
+      user?.company,
+      user?.workspaceName,
+      'Main Organization',
+    ].filter((v) => typeof v === 'string' && v.trim());
+    return Array.from(new Set(names));
+  }, [user?.organizationName, user?.company, user?.workspaceName]);
+  const [selectedOrg, setSelectedOrg] = useState(() => orgOptions[0] || 'Main Organization');
+
+  useEffect(() => {
+    if (orgOptions.length > 0 && !orgOptions.includes(selectedOrg)) {
+      setSelectedOrg(orgOptions[0]);
+    }
+  }, [orgOptions, selectedOrg]);
 
   // Balance state
   const [balance, setBalance] = useState(() => {
@@ -71,7 +86,8 @@ export default function WalletPage({ onNavigate }) {
     }
   }, [canManageWallet, user?.balance]);
 
-  const [freeAiMinutes] = useState(179);
+  const [freeAiMinutes, setFreeAiMinutes] = useState(179);
+  const [pricingCatalog, setPricingCatalog] = useState(null);
   const [pricesOpen, setPricesOpen] = useState(true);
 
   // Modals state
@@ -80,11 +96,30 @@ export default function WalletPage({ onNavigate }) {
   const [isDetailedViewOpen, setIsDetailedViewOpen] = useState(false);
   const [isLearnMoreOpen, setIsLearnMoreOpen] = useState(false);
 
-  // AutoPay configuration state
-  const [autoPayConfig, setAutoPayConfig] = useState({
-    active: true,
-    amount: 200,
-    triggerBelow: 50,
+  // AutoPay configuration state (persisted per user)
+  const autoPayStorageKey = useMemo(
+    () => `smartcrm_autopay_${user?._id || user?.id || 'admin'}`,
+    [user?._id, user?.id]
+  );
+  const [autoPayConfig, setAutoPayConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`smartcrm_autopay_${user?._id || user?.id || 'admin'}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            active: parsed.active !== undefined ? Boolean(parsed.active) : true,
+            amount: Number(parsed.amount) || 200,
+            triggerBelow: Number(parsed.triggerBelow) || 50,
+          };
+        }
+      }
+    } catch {}
+    return {
+      active: true,
+      amount: 200,
+      triggerBelow: 50,
+    };
   });
 
   // Add Money Form state
@@ -112,7 +147,14 @@ export default function WalletPage({ onNavigate }) {
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'credit' | 'debit'
 
-  // Fetch real balance and transactions from MongoDB (Admin & Owner only)
+  const userRef = useRef(user);
+  const updateUserRef = useRef(updateUser);
+  useEffect(() => {
+    userRef.current = user;
+    updateUserRef.current = updateUser;
+  }, [user, updateUser]);
+
+  // Fetch real balance, transactions, and pricing catalog from MongoDB (Admin & Owner only)
   const fetchWalletData = useCallback(async () => {
     if (!canManageWallet) {
       setLoadingTransactions(false);
@@ -120,7 +162,15 @@ export default function WalletPage({ onNavigate }) {
     }
     try {
       setLoadingTransactions(true);
-      const res = await getWallet();
+      const [res, catalogRes] = await Promise.all([
+        getWallet(),
+        getPricingCatalog().catch(() => null),
+      ]);
+
+      if (catalogRes?.success) {
+        setPricingCatalog(catalogRes);
+      }
+
       if (!res) return;
 
       const realBal =
@@ -135,9 +185,15 @@ export default function WalletPage({ onNavigate }) {
         try {
           localStorage.setItem('crm_wallet_balance', String(realBal));
         } catch {}
-        if (updateUser && user && user.balance !== `₹${realBal.toFixed(1)}`) {
-          updateUser({ ...user, balance: `₹${realBal.toFixed(1)}` });
+        const currUser = userRef.current;
+        const currUpdate = updateUserRef.current;
+        if (currUpdate && currUser && currUser.balance !== `₹${realBal.toFixed(1)}`) {
+          currUpdate({ ...currUser, balance: `₹${realBal.toFixed(1)}` });
         }
+      }
+
+      if (res.wallet?.freeAiMinutes !== undefined) {
+        setFreeAiMinutes(Number(res.wallet.freeAiMinutes));
       }
 
       const txs = res.wallet?.transactions || res.transactions || [];
@@ -147,11 +203,23 @@ export default function WalletPage({ onNavigate }) {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [canManageWallet, user, updateUser]);
+  }, [canManageWallet]);
 
   useEffect(() => {
     fetchWalletData();
   }, [fetchWalletData]);
+
+  // Keep wallet data dynamically synced on window focus or external wallet updates
+  useEffect(() => {
+    if (!canManageWallet) return;
+    const handleSync = () => fetchWalletData();
+    window.addEventListener('focus', handleSync);
+    window.addEventListener('smartcrm:wallet-updated', handleSync);
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('smartcrm:wallet-updated', handleSync);
+    };
+  }, [canManageWallet, fetchWalletData]);
 
   // Current effective recharge amount
   const effectiveAmount = useMemo(() => {
@@ -416,15 +484,28 @@ export default function WalletPage({ onNavigate }) {
   // AutoPay configuration submit
   const handleSaveAutoPay = async (e) => {
     e.preventDefault();
+    const safeAmount = Math.max(100, Number(autoPayConfig.amount) || 200);
+    const safeTrigger = Math.max(10, Number(autoPayConfig.triggerBelow) || 50);
     const ok = await confirm({
       title: 'Update AutoPay Settings',
-      message: `Are you sure you want to update AutoPay to recharge ₹${autoPayConfig.amount} when balance dips below ₹${autoPayConfig.triggerBelow}?`,
+      message: autoPayConfig.active
+        ? `Enable UPI AutoPay to recharge ₹${safeAmount} whenever balance dips below ₹${safeTrigger}?`
+        : 'Pause automatic UPI AutoPay recharges for this wallet?',
       confirmText: 'Save AutoPay Settings',
       cancelText: 'Cancel',
       type: 'primary',
     });
     if (!ok) return;
 
+    const nextConfig = {
+      active: Boolean(autoPayConfig.active),
+      amount: safeAmount,
+      triggerBelow: safeTrigger,
+    };
+    setAutoPayConfig(nextConfig);
+    try {
+      localStorage.setItem(autoPayStorageKey, JSON.stringify(nextConfig));
+    } catch {}
     setIsManageAutoPayOpen(false);
     addToast('UPI AutoPay settings updated successfully!', 'success');
   };
@@ -501,19 +582,23 @@ export default function WalletPage({ onNavigate }) {
   }
 
   return (
-    <div className="space-y-6 max-w-full">
-      {/* Top Organization Dropdown Selector matching screenshot */}
-      <div className="flex items-center gap-2">
+    <div className="space-y-5 sm:space-y-6 max-w-full overflow-x-hidden">
+      {/* Top Organization Dropdown Selector */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
         <label className="text-xs font-semibold text-dark-600 dark:text-dark-300 whitespace-nowrap">
           Select Org:
         </label>
-        <div className="relative min-w-[240px] max-w-sm">
+        <div className="relative w-full sm:min-w-[240px] sm:max-w-sm">
           <select
             value={selectedOrg}
             onChange={(e) => setSelectedOrg(e.target.value)}
             className="w-full appearance-none pl-3.5 pr-8 py-2 text-xs font-medium rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
           >
-            <option value="Main Organization">Main Organization</option>
+            {orgOptions.map((orgName) => (
+              <option key={orgName} value={orgName}>
+                {orgName}
+              </option>
+            ))}
           </select>
           <ChevronDown
             size={14}
@@ -523,49 +608,50 @@ export default function WalletPage({ onNavigate }) {
       </div>
 
       {/* Main 2-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* =========================================================================
             LEFT COLUMN (Wallet Balance, Add Money, AutoPay, Feature Prices)
             ========================================================================= */}
         <div className="lg:col-span-7 space-y-4">
           {/* Header Row: Your Wallet + Learn More */}
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold text-dark-900 dark:text-white flex items-center gap-2">
-              <Wallet className="text-blue-600" size={22} />
-              Your Wallet
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-dark-900 dark:text-white flex items-center gap-2">
+              <Wallet className="text-blue-600 shrink-0" size={22} />
+              <span>Your Wallet</span>
             </h1>
             <button
+              type="button"
               onClick={() => setIsLearnMoreOpen(true)}
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
             >
               Learn More
             </button>
           </div>
 
-          {/* AVAILABLE BALANCE CARD matching reference screenshot */}
-          <div className="bg-[#f0f7ff] dark:bg-blue-950/25 rounded-2xl border border-blue-200/80 dark:border-blue-900/60 p-6 shadow-2xs space-y-5">
+          {/* AVAILABLE BALANCE CARD */}
+          <div className="bg-[#f0f7ff] dark:bg-blue-950/25 rounded-2xl border border-blue-200/80 dark:border-blue-900/60 p-4 sm:p-6 shadow-2xs space-y-4 sm:space-y-5">
             <div>
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              <p className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                 AVAILABLE BALANCE
               </p>
-              <div className="text-4xl font-extrabold text-[#2563eb] dark:text-blue-400 mt-2">
+              <div className="text-3xl sm:text-4xl font-extrabold text-[#2563eb] dark:text-blue-400 mt-1.5 sm:mt-2 break-all">
                 ₹{parseCleanBalance(balance).toFixed(1)}
               </div>
             </div>
 
             {/* Free credits for AI Call Summary inner pill */}
-            <div className="bg-white dark:bg-dark-800 rounded-xl border border-blue-100 dark:border-blue-900/50 p-3 flex items-center justify-between shadow-2xs">
-              <div className="flex items-center gap-3">
+            <div className="bg-white dark:bg-dark-800 rounded-xl border border-blue-100 dark:border-blue-900/50 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-950/40 text-orange-600 flex items-center justify-center shrink-0">
                   <Gift size={16} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-bold text-dark-900 dark:text-white">Free credits</p>
                   <p className="text-[11px] text-dark-400 font-medium">For AI Call Summary</p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
                   Avl : {freeAiMinutes} mins
                 </span>
@@ -586,8 +672,9 @@ export default function WalletPage({ onNavigate }) {
             </div>
           </div>
 
-          {/* ADD MONEY PRIMARY ACTION BUTTON matching screenshot */}
+          {/* ADD MONEY PRIMARY ACTION BUTTON */}
           <button
+            type="button"
             onClick={handleOpenAddMoney}
             className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs tracking-wider uppercase transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-2"
           >
@@ -595,23 +682,28 @@ export default function WalletPage({ onNavigate }) {
             <span>ADD MONEY</span>
           </button>
 
-          {/* AutoPay active Card matching screenshot */}
+          {/* AutoPay Card */}
           <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-4 shadow-2xs space-y-3">
             {/* Header: UPI AutoPay + Manage Link */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <span className="px-1.5 py-0.5 rounded bg-dark-100 dark:bg-dark-700 font-extrabold text-[10px] tracking-tight text-dark-800 dark:text-dark-200 border border-dark-200 dark:border-dark-600">
                   UPI AutoPay
                 </span>
                 <span className="text-xs font-bold text-dark-900 dark:text-white">
-                  AutoPay active
+                  {autoPayConfig.active ? 'AutoPay active' : 'AutoPay paused'}
                 </span>
-                <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+                {autoPayConfig.active ? (
+                  <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+                ) : (
+                  <AlertCircle size={15} className="text-amber-500 shrink-0" />
+                )}
               </div>
 
               <button
+                type="button"
                 onClick={() => setIsManageAutoPayOpen(true)}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline tracking-wider uppercase cursor-pointer"
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline tracking-wider uppercase cursor-pointer shrink-0"
               >
                 MANAGE
               </button>
@@ -639,36 +731,44 @@ export default function WalletPage({ onNavigate }) {
             </p>
           </div>
 
-          {/* Check feature prices Accordion matching screenshot */}
+          {/* Check feature prices Accordion */}
           <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-4 sm:p-5 shadow-2xs space-y-3">
             <button
+              type="button"
               onClick={() => setPricesOpen(!pricesOpen)}
-              className="w-full flex items-center justify-between text-xs sm:text-sm font-bold text-dark-900 dark:text-white cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-dark-900 dark:text-white cursor-pointer"
             >
-              <span>Check feature prices</span>
+              <span className="flex items-center gap-2">
+                <span>Check feature prices</span>
+                {pricingCatalog?.currency && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+                    {pricingCatalog.currency}
+                  </span>
+                )}
+              </span>
               {pricesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
             {pricesOpen && (
               <div className="space-y-3 pt-1">
                 {/* Rates Table with blue border */}
-                <div className="border border-blue-200 dark:border-blue-900/70 rounded-xl overflow-hidden">
+                <div className="border border-blue-200 dark:border-blue-900/70 rounded-xl overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-blue-50/50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-900/70 text-dark-700 dark:text-dark-200 font-bold">
                       <tr>
-                        <th className="py-2.5 px-3.5">Services</th>
-                        <th className="py-2.5 px-3.5">Prices</th>
+                        <th className="py-2.5 px-3 sm:px-3.5">Services</th>
+                        <th className="py-2.5 px-3 sm:px-3.5 whitespace-nowrap">Prices</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-blue-100 dark:divide-blue-900/40">
                       <tr>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5">
                           <p className="font-bold text-dark-900 dark:text-white">
                             WhatsApp Templates
                           </p>
                           <p className="text-[11px] text-dark-500">per delivered message</p>
                         </td>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5 whitespace-nowrap">
                           <p className="text-xs font-bold text-blue-600 dark:text-blue-400">
                             Meta Rate ^
                           </p>
@@ -676,7 +776,7 @@ export default function WalletPage({ onNavigate }) {
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5">
                           <p className="font-bold text-dark-900 dark:text-white">
                             AI Call Summaries
                           </p>
@@ -684,12 +784,12 @@ export default function WalletPage({ onNavigate }) {
                             per min (billed in 30sec pulse)*
                           </p>
                         </td>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5 whitespace-nowrap">
                           <p className="text-xs font-bold text-dark-900 dark:text-white">₹0.5</p>
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5">
                           <p className="font-bold text-dark-900 dark:text-white">
                             Outbound Browser Calling
                           </p>
@@ -697,7 +797,7 @@ export default function WalletPage({ onNavigate }) {
                             In-CRM Web Dialer per min*
                           </p>
                         </td>
-                        <td className="py-3 px-3.5">
+                        <td className="py-3 px-3 sm:px-3.5 whitespace-nowrap">
                           <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">Free / Included</p>
                         </td>
                       </tr>
@@ -726,15 +826,24 @@ export default function WalletPage({ onNavigate }) {
         {/* =========================================================================
             RIGHT COLUMN (Recent activity + Detailed View + Live Transactions)
             ========================================================================= */}
-        <div className="lg:col-span-5 bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-5 shadow-2xs flex flex-col justify-between min-h-[460px]">
-          {/* Header Row: Recent activity + DETAILED VIEW button */}
+        <div className="lg:col-span-5 bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 p-4 sm:p-5 shadow-2xs flex flex-col justify-between min-h-[320px] lg:min-h-[460px]">
+          {/* Header Row: Recent activity + Refresh + DETAILED VIEW button */}
           <div>
-            <div className="flex items-center justify-between pb-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
               <h2 className="text-base font-bold text-dark-900 dark:text-white flex items-center gap-2">
                 <span>Recent activity</span>
-                {loadingTransactions && <RefreshCw size={12} className="animate-spin text-dark-400" />}
+                <button
+                  type="button"
+                  onClick={fetchWalletData}
+                  disabled={loadingTransactions}
+                  title="Refresh live wallet balance and activity"
+                  className="p-1 rounded-lg text-dark-400 hover:text-blue-600 hover:bg-dark-100 dark:hover:bg-dark-700 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw size={13} className={loadingTransactions ? 'animate-spin text-blue-600' : ''} />
+                </button>
               </h2>
               <button
+                type="button"
                 onClick={() => setIsDetailedViewOpen(true)}
                 className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] tracking-wider uppercase transition-colors shadow-xs cursor-pointer"
               >
@@ -744,10 +853,10 @@ export default function WalletPage({ onNavigate }) {
             <p className="text-xs text-dark-400 font-medium">Real-time database ledger</p>
           </div>
 
-          {/* Center Area: Live activity list matching reference */}
-          <div className="flex-1 flex flex-col justify-center py-6">
+          {/* Center Area: Live activity list */}
+          <div className="flex-1 flex flex-col justify-center py-5 sm:py-6">
             {transactions.length === 0 ? (
-              <div className="text-center py-16">
+              <div className="text-center py-12 sm:py-16">
                 <Wallet size={36} className="mx-auto text-dark-300 dark:text-dark-600 mb-2 opacity-60" />
                 <p className="text-xs sm:text-sm font-medium text-dark-400 dark:text-dark-500">
                   No activity found
@@ -761,9 +870,9 @@ export default function WalletPage({ onNavigate }) {
                   return (
                     <div
                       key={act._id || act.id || idx}
-                      className="p-3 rounded-xl bg-dark-50 dark:bg-dark-900/60 border border-dark-100 dark:border-dark-700 flex items-center justify-between text-left text-xs hover:border-dark-300 transition-colors"
+                      className="p-3 rounded-xl bg-dark-50 dark:bg-dark-900/60 border border-dark-100 dark:border-dark-700 flex items-center justify-between gap-2.5 text-left text-xs hover:border-dark-300 transition-colors"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div
                           className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                             isCredit
@@ -773,8 +882,8 @@ export default function WalletPage({ onNavigate }) {
                         >
                           {isCredit ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                         </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-dark-900 dark:text-white truncate max-w-[190px]">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-dark-900 dark:text-white truncate">
                             {act.description || (isCredit ? 'Wallet Top-up' : 'Usage Charge')}
                           </p>
                           <p className="text-[10px] text-dark-400 truncate">
@@ -809,24 +918,25 @@ export default function WalletPage({ onNavigate }) {
           MODAL 1: ADD MONEY (FULL GATEWAY + DYNAMIC UPI SUITE)
           ========================================================================= */}
       {isAddMoneyOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-dark-800 rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-5 sm:p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-dark-800 rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[92dvh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-4 sm:p-6 shadow-2xl space-y-4">
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-dark-100 dark:border-dark-700">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center shrink-0">
                   <Wallet size={18} />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-dark-900 dark:text-white">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-dark-900 dark:text-white truncate">
                     Add Money to Wallet
                   </h3>
-                  <p className="text-[11px] text-dark-400">Instant credit for virtual calls & messaging</p>
+                  <p className="text-[11px] text-dark-400 truncate">Instant credit for virtual calls &amp; messaging</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddMoneyOpen(false)}
-                className="text-dark-400 hover:text-dark-600 p-1 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 cursor-pointer"
+                className="text-dark-400 hover:text-dark-600 p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
@@ -837,13 +947,13 @@ export default function WalletPage({ onNavigate }) {
               <label className="block text-xs font-bold text-dark-800 dark:text-dark-200">
                 1. Select Recharge Amount
               </label>
-              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                 {rechargeOptions.map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     onClick={() => handleSelectAmount(amt)}
-                    className={`py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       selectedRecharge === amt && !customRecharge
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                         : 'bg-dark-50 dark:bg-dark-900 border-dark-200 dark:border-dark-700 text-dark-800 dark:text-dark-200 hover:border-blue-300'
@@ -858,56 +968,58 @@ export default function WalletPage({ onNavigate }) {
               <div className="pt-1">
                 <input
                   type="number"
+                  min={10}
+                  inputMode="numeric"
                   value={customRecharge}
                   onChange={(e) => handleCustomAmountChange(e.target.value)}
                   placeholder="Or enter custom amount in ₹ (e.g. 1500)"
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
                 />
               </div>
             </div>
 
             {/* Step 2: Dynamic UPI QR & Razorpay Checkout */}
             <div className="space-y-3 pt-2 border-t border-dark-100 dark:border-dark-700">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-dark-800 dark:text-dark-200">
                   2. Choose Payment Method
                 </label>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 shrink-0">
                   <ShieldCheck size={12} />
                   Amount: ₹{effectiveAmount}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 bg-dark-100 dark:bg-dark-900 p-1 rounded-xl">
+              <div className="grid grid-cols-2 gap-1.5 sm:gap-2 bg-dark-100 dark:bg-dark-900 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setPaymentTab('upi_qr')}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     paymentTab === 'upi_qr'
                       ? 'bg-white dark:bg-dark-800 text-blue-600 shadow-2xs'
                       : 'text-dark-500 hover:text-dark-800 dark:hover:text-dark-200'
                   }`}
                 >
-                  <QrCode size={14} />
-                  <span>Dynamic UPI QR</span>
+                  <QrCode size={14} className="shrink-0" />
+                  <span className="truncate">Dynamic UPI QR</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentTab('gateway')}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                     paymentTab === 'gateway'
                       ? 'bg-white dark:bg-dark-800 text-blue-600 shadow-2xs'
                       : 'text-dark-500 hover:text-dark-800 dark:hover:text-dark-200'
                   }`}
                 >
-                  <CreditCard size={14} />
-                  <span>Razorpay Checkout</span>
+                  <CreditCard size={14} className="shrink-0" />
+                  <span className="truncate">Razorpay Checkout</span>
                 </button>
               </div>
 
               {isGeneratingOrder ? (
                 <div className="bg-dark-50/70 dark:bg-dark-900/40 p-6 rounded-2xl border border-dark-200 dark:border-dark-700 flex items-center justify-center gap-2 text-xs text-dark-500">
-                  <RefreshCw size={15} className="animate-spin text-blue-600" />
+                  <RefreshCw size={15} className="animate-spin text-blue-600 shrink-0" />
                   <span>Generating payment QR &amp; order for ₹{effectiveAmount}...</span>
                 </div>
               ) : orderError ? (
@@ -919,34 +1031,44 @@ export default function WalletPage({ onNavigate }) {
                   </div>
                 </div>
               ) : paymentTab === 'upi_qr' ? (
-                <div className="bg-dark-50/70 dark:bg-dark-900/40 p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
-                  <div className="flex flex-col sm:flex-row items-center gap-4 justify-center">
+                <div className="bg-dark-50/70 dark:bg-dark-900/40 p-3.5 sm:p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
+                  <div className="flex flex-col sm:flex-row items-center gap-3.5 sm:gap-4 justify-center">
                     <div className="bg-white p-3 rounded-2xl border border-dark-200 shadow-xs flex flex-col items-center shrink-0">
                       {orderData?.upi?.qrCode ? (
                         <img
                           src={orderData.upi.qrCode}
                           alt={`Dynamic UPI QR Code for ₹${orderData?.upi?.amount ?? effectiveAmount}`}
-                          className="w-40 h-40 object-contain rounded-lg"
+                          className="w-36 h-36 sm:w-40 sm:h-40 object-contain rounded-lg"
                         />
                       ) : (
-                        <div className="w-40 h-40 flex flex-col items-center justify-center text-dark-400 gap-2">
+                        <div className="w-36 h-36 sm:w-40 sm:h-40 flex flex-col items-center justify-center text-dark-400 gap-2">
                           <QrCode size={36} className="text-blue-600" />
                           <span className="text-[11px] font-medium text-center">Scan with any UPI App</span>
                         </div>
                       )}
-                      <p className="text-[11px] font-bold text-dark-700 mt-1.5 uppercase tracking-tight">
-                        Scan to Pay ₹{orderData?.upi?.amount ?? effectiveAmount}
-                      </p>
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        <p className="text-[11px] font-bold text-dark-700 uppercase tracking-tight">
+                          Scan to Pay ₹{orderData?.upi?.amount ?? effectiveAmount}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => loadOrder(effectiveAmount)}
+                          title="Regenerate QR"
+                          className="text-dark-400 hover:text-blue-600 cursor-pointer"
+                        >
+                          <RefreshCw size={11} />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex-1 space-y-2.5 text-xs w-full">
+                    <div className="flex-1 space-y-2 text-xs w-full min-w-0">
                       <div className="p-2.5 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 space-y-1">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-dark-400 text-[11px]">Payee VPA:</span>
                           <button
                             type="button"
                             onClick={() => handleCopy(orderData?.upi?.vpa || 'paymanent@upi', 'vpa')}
-                            className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer"
+                            className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer shrink-0"
                           >
                             {copiedField === 'vpa' ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
                             <span>{copiedField === 'vpa' ? 'Copied' : 'Copy'}</span>
@@ -957,8 +1079,8 @@ export default function WalletPage({ onNavigate }) {
                         </p>
                       </div>
 
-                      <div className="p-2.5 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 flex items-center justify-between">
-                        <div>
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <span className="text-dark-400 text-[11px]">Selected QR Amount:</span>
                           <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
                             ₹{orderData?.upi?.amount ?? effectiveAmount}
@@ -967,7 +1089,7 @@ export default function WalletPage({ onNavigate }) {
                         <button
                           type="button"
                           onClick={() => handleCopy(String(orderData?.upi?.amount ?? effectiveAmount), 'amount')}
-                          className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer"
+                          className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold text-[11px] cursor-pointer shrink-0"
                         >
                           {copiedField === 'amount' ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
                           <span>{copiedField === 'amount' ? 'Copied' : 'Copy'}</span>
@@ -975,14 +1097,24 @@ export default function WalletPage({ onNavigate }) {
                       </div>
 
                       {orderData?.upi?.url && (
-                        <button
-                          type="button"
-                          onClick={handleOpenUpiApp}
-                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-                        >
-                          <Smartphone size={14} />
-                          <span>Open UPI App (₹{orderData?.upi?.amount ?? effectiveAmount})</span>
-                        </button>
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={handleOpenUpiApp}
+                            className="w-full py-2.5 sm:py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                          >
+                            <Smartphone size={14} className="shrink-0" />
+                            <span>Open UPI App (₹{orderData?.upi?.amount ?? effectiveAmount})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(orderData.upi.url, 'upi_link')}
+                            className="w-full py-1.5 px-3 rounded-xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 hover:border-blue-300 text-dark-600 dark:text-dark-300 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            {copiedField === 'upi_link' ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                            <span>{copiedField === 'upi_link' ? 'UPI Payment Link Copied' : 'Copy UPI Payment Link'}</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -996,17 +1128,17 @@ export default function WalletPage({ onNavigate }) {
                   )}
                 </div>
               ) : (
-                <div className="bg-dark-50/70 dark:bg-dark-900/40 p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
+                <div className="bg-dark-50/70 dark:bg-dark-900/40 p-3.5 sm:p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-dark-500 dark:text-dark-400">Server Order ID:</span>
-                    <span className="font-mono font-bold text-dark-900 dark:text-white">
+                    <span className="font-mono font-bold text-dark-900 dark:text-white truncate">
                       {orderData?.orderId || 'Pending'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-dark-500 dark:text-dark-400">Payable Amount:</span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                      ₹{orderData?.upi?.amount ?? effectiveAmount}
+                      ₹{orderData?.pricing?.total ?? orderData?.upi?.amount ?? effectiveAmount}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900 text-[11px] text-blue-800 dark:text-blue-300 flex items-start gap-2">
@@ -1032,11 +1164,11 @@ export default function WalletPage({ onNavigate }) {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-dark-100 dark:border-dark-700">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5 pt-3 border-t border-dark-100 dark:border-dark-700">
               <button
                 type="button"
                 onClick={() => setIsAddMoneyOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700 transition-colors cursor-pointer text-center"
               >
                 Cancel
               </button>
@@ -1051,7 +1183,7 @@ export default function WalletPage({ onNavigate }) {
                   effectiveAmount < 10
                 }
                 onClick={handleLaunchRazorpay}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
+                className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 {isProcessingPayment ? (
                   <>
@@ -1074,34 +1206,35 @@ export default function WalletPage({ onNavigate }) {
           MODAL 2: DETAILED VIEW MODAL (100% REAL DATABASE LEDGER)
           ========================================================================= */}
       {isDetailedViewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white dark:bg-dark-800 rounded-3xl max-w-4xl w-full border border-dark-200 dark:border-dark-700 p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-dark-800 rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[92dvh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-4 sm:p-6 shadow-2xl space-y-4">
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-dark-100 dark:border-dark-700">
-              <div>
-                <h3 className="text-base font-bold text-dark-900 dark:text-white flex items-center gap-2">
-                  <Wallet size={18} className="text-blue-600" />
-                  Detailed Wallet Ledger
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-dark-100 dark:border-dark-700">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-dark-900 dark:text-white flex items-center gap-2">
+                  <Wallet size={18} className="text-blue-600 shrink-0" />
+                  <span>Detailed Wallet Ledger</span>
                 </h3>
-                <p className="text-xs text-dark-400">
-                  Real-time database ledger • Organization: {selectedOrg} • Current Balance: ₹{parseCleanBalance(balance).toFixed(2)}
+                <p className="text-[11px] sm:text-xs text-dark-400 break-words">
+                  Real-time database ledger • {selectedOrg} • Balance: ₹{parseCleanBalance(balance).toFixed(2)}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsDetailedViewOpen(false)}
-                className="text-dark-400 hover:text-dark-600 p-1 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 cursor-pointer"
+                className="text-dark-400 hover:text-dark-600 p-1.5 rounded-lg hover:bg-dark-100 dark:hover:bg-dark-700 cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
             </div>
 
             {/* Filter Tabs & Search */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 bg-dark-100 dark:bg-dark-900 p-1 rounded-xl">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-dark-100 dark:bg-dark-900 p-1 rounded-xl w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setLedgerFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer truncate ${
                     ledgerFilter === 'all'
                       ? 'bg-white dark:bg-dark-800 text-blue-600 shadow-2xs'
                       : 'text-dark-500 hover:text-dark-800'
@@ -1112,7 +1245,7 @@ export default function WalletPage({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => setLedgerFilter('credit')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer truncate ${
                     ledgerFilter === 'credit'
                       ? 'bg-white dark:bg-dark-800 text-emerald-600 shadow-2xs'
                       : 'text-dark-500 hover:text-dark-800'
@@ -1123,7 +1256,7 @@ export default function WalletPage({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => setLedgerFilter('debit')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer truncate ${
                     ledgerFilter === 'debit'
                       ? 'bg-white dark:bg-dark-800 text-rose-600 shadow-2xs'
                       : 'text-dark-500 hover:text-dark-800'
@@ -1134,24 +1267,71 @@ export default function WalletPage({ onNavigate }) {
               </div>
 
               {/* Search input */}
-              <div className="relative min-w-[220px]">
+              <div className="relative w-full sm:w-auto sm:min-w-[220px]">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400" />
                 <input
                   type="text"
                   value={ledgerSearch}
                   onChange={(e) => setLedgerSearch(e.target.value)}
                   placeholder="Search ref, desc or amount..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
             </div>
 
-            {/* Live Database Ledger Table */}
-            <div className="border border-dark-200 dark:border-dark-700 rounded-2xl overflow-hidden max-h-96 overflow-y-auto">
-              <table className="w-full text-left text-xs">
+            {/* Mobile Card Ledger (<640px) */}
+            <div className="sm:hidden space-y-2 max-h-80 overflow-y-auto pr-0.5">
+              {filteredTransactions.length === 0 ? (
+                <div className="py-10 text-center text-xs text-dark-400 border border-dark-200 dark:border-dark-700 rounded-2xl">
+                  No transactions found matching your filter
+                </div>
+              ) : (
+                filteredTransactions.map((tx, idx) => {
+                  const isCredit = tx.type === 'credit';
+                  return (
+                    <div
+                      key={tx._id || tx.id || idx}
+                      className="p-3 rounded-xl border border-dark-200 dark:border-dark-700 bg-dark-50/70 dark:bg-dark-900/50 space-y-1.5 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-bold text-dark-900 dark:text-white leading-snug">
+                          {tx.description}
+                        </p>
+                        <span
+                          className={`font-black shrink-0 ${
+                            isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {isCredit ? '+' : '-'}₹{parseFloat(tx.amount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-dark-500">
+                        <span>{tx.date || new Date(tx.createdAt).toLocaleString()}</span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full font-extrabold uppercase ${
+                            isCredit
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                              : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                          }`}
+                        >
+                          {isCredit ? 'Credit' : 'Debit'}
+                        </span>
+                      </div>
+                      <p className="font-mono text-[10px] text-dark-400 truncate">
+                        Ref: {tx.paymentId || '-'}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop & Tablet Ledger Table (>=640px) */}
+            <div className="hidden sm:block border border-dark-200 dark:border-dark-700 rounded-2xl overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-left text-xs min-w-[640px]">
                 <thead className="bg-dark-50 dark:bg-dark-900 text-dark-600 dark:text-dark-300 uppercase font-bold sticky top-0 border-b border-dark-200 dark:border-dark-700">
                   <tr>
-                    <th className="py-2.5 px-3.5">Date & Time</th>
+                    <th className="py-2.5 px-3.5">Date &amp; Time</th>
                     <th className="py-2.5 px-3.5">Description</th>
                     <th className="py-2.5 px-3.5">Type</th>
                     <th className="py-2.5 px-3.5">Reference ID</th>
@@ -1211,11 +1391,11 @@ export default function WalletPage({ onNavigate }) {
             </div>
 
             {/* Footer with Real CSV Download */}
-            <div className="flex items-center justify-between pt-2 border-t border-dark-100 dark:border-dark-700">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-2 border-t border-dark-100 dark:border-dark-700">
               <button
                 type="button"
                 onClick={handleExportLedgerCSV}
-                className="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                className="flex items-center justify-center sm:justify-start gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer py-1.5"
               >
                 <Download size={14} />
                 <span>Download CSV Statement</span>
@@ -1223,7 +1403,7 @@ export default function WalletPage({ onNavigate }) {
               <button
                 type="button"
                 onClick={() => setIsDetailedViewOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700 transition-colors cursor-pointer text-center"
               >
                 Close
               </button>
@@ -1236,10 +1416,10 @@ export default function WalletPage({ onNavigate }) {
           MODAL 3: MANAGE AUTOPAY MODAL
           ========================================================================= */}
       {isManageAutoPayOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
           <form
             onSubmit={handleSaveAutoPay}
-            className="bg-white dark:bg-dark-800 rounded-3xl max-w-md w-full border border-dark-200 dark:border-dark-700 p-6 shadow-2xl space-y-4"
+            className="bg-white dark:bg-dark-800 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-4 sm:p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between pb-3 border-b border-dark-100 dark:border-dark-700">
               <h3 className="text-base font-bold text-dark-900 dark:text-white">
@@ -1254,17 +1434,36 @@ export default function WalletPage({ onNavigate }) {
               </button>
             </div>
 
+            <div className="flex items-center justify-between p-3 rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700">
+              <div>
+                <p className="text-xs font-bold text-dark-900 dark:text-white">Enable AutoPay</p>
+                <p className="text-[11px] text-dark-400">Auto-recharge when balance runs low</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAutoPayConfig({ ...autoPayConfig, active: !autoPayConfig.active })}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  autoPayConfig.active
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-dark-200 dark:bg-dark-700 text-dark-700 dark:text-dark-300'
+                }`}
+              >
+                {autoPayConfig.active ? 'Active' : 'Paused'}
+              </button>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-dark-700 dark:text-dark-300 mb-1">
                 Auto-Recharge Amount (₹)
               </label>
               <input
                 type="number"
+                min={100}
                 value={autoPayConfig.amount}
                 onChange={(e) =>
                   setAutoPayConfig({ ...autoPayConfig, amount: Number(e.target.value) })
                 }
-                className="w-full px-3 py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
               />
             </div>
 
@@ -1274,25 +1473,26 @@ export default function WalletPage({ onNavigate }) {
               </label>
               <input
                 type="number"
+                min={10}
                 value={autoPayConfig.triggerBelow}
                 onChange={(e) =>
                   setAutoPayConfig({ ...autoPayConfig, triggerBelow: Number(e.target.value) })
                 }
-                className="w-full px-3 py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-xs rounded-xl bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setIsManageAutoPayOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 cursor-pointer text-center"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs cursor-pointer text-center"
               >
                 Save Settings
               </button>
@@ -1305,13 +1505,14 @@ export default function WalletPage({ onNavigate }) {
           MODAL 4: LEARN MORE ABOUT WALLET
           ========================================================================= */}
       {isLearnMoreOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-dark-800 rounded-3xl max-w-md w-full border border-dark-200 dark:border-dark-700 p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-dark-800 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-dark-100 dark:border-dark-700">
               <h3 className="text-base font-bold text-dark-900 dark:text-white">
                 How Telephony Wallet Works
               </h3>
               <button
+                type="button"
                 onClick={() => setIsLearnMoreOpen(false)}
                 className="text-dark-400 hover:text-dark-600 p-1 cursor-pointer"
               >
@@ -1327,17 +1528,18 @@ export default function WalletPage({ onNavigate }) {
                 • <strong>WhatsApp Template Messages</strong>: Delivered campaign messages cost only ₹0.2 platform fee + official Meta rates billed directly.
               </p>
               <p>
-                • <strong>AI Call Summaries</strong>: Summaries and meeting action points are billed at ₹0.5 per minute after exhausting your 179 promotional free credits.
+                • <strong>AI Call Summaries</strong>: Summaries and meeting action points are billed at ₹0.5 per minute after exhausting your {freeAiMinutes} promotional free credits.
               </p>
               <p>
-                • <strong>AutoPay Protection</strong>: Keeps your line active by auto-recharging when your balance dips below ₹50.
+                • <strong>AutoPay Protection</strong>: {autoPayConfig.active ? `Keeps your line active by auto-recharging ₹${autoPayConfig.amount} when your balance dips below ₹${autoPayConfig.triggerBelow}.` : 'Currently paused — enable AutoPay anytime to prevent service interruptions.'}
               </p>
             </div>
 
             <div className="flex justify-end pt-2">
               <button
+                type="button"
                 onClick={() => setIsLearnMoreOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 cursor-pointer text-center"
               >
                 Got It
               </button>
