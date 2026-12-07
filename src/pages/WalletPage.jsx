@@ -99,6 +99,7 @@ export default function WalletPage({ onNavigate }) {
   const [orderData, setOrderData] = useState(null);
   const [orderError, setOrderError] = useState('');
   const [gatewayWarning, setGatewayWarning] = useState(false);
+  const [upiDesktopNotice, setUpiDesktopNotice] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const orderRequestIdRef = useRef(0);
   const customDebounceRef = useRef(null);
@@ -200,6 +201,7 @@ export default function WalletPage({ onNavigate }) {
   // When Add Money modal opens, generate order for current amount
   const handleOpenAddMoney = () => {
     setGatewayWarning(false);
+    setUpiDesktopNotice(false);
     setPaymentTab('upi_qr');
     setIsAddMoneyOpen(true);
     loadOrder(effectiveAmount);
@@ -209,6 +211,7 @@ export default function WalletPage({ onNavigate }) {
   const handleSelectAmount = (amt) => {
     if (customDebounceRef.current) clearTimeout(customDebounceRef.current);
     setGatewayWarning(false);
+    setUpiDesktopNotice(false);
     setSelectedRecharge(amt);
     setCustomRecharge('');
     loadOrder(amt);
@@ -217,6 +220,7 @@ export default function WalletPage({ onNavigate }) {
   const handleCustomAmountChange = (val) => {
     if (customDebounceRef.current) clearTimeout(customDebounceRef.current);
     setGatewayWarning(false);
+    setUpiDesktopNotice(false);
     setCustomRecharge(val);
     const num = parseFloat(val);
     if (!val.trim()) {
@@ -244,6 +248,40 @@ export default function WalletPage({ onNavigate }) {
       setTimeout(() => setCopiedField(null), 2000);
       addToast('Copied to clipboard!', 'info');
     } catch {}
+  };
+
+  // Handler: Open UPI app on mobile, or guide desktop users (since desktop browsers cannot handle upi:// deep links)
+  const handleOpenUpiApp = () => {
+    const upiUrl = orderData?.upi?.url;
+    if (!upiUrl) {
+      addToast('UPI payment link is still loading. Please try again in a moment.', 'warning');
+      return;
+    }
+
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+    if (!isMobile) {
+      setUpiDesktopNotice(true);
+      addToast(
+        'UPI app links only open on mobile devices. Scan the QR code on the left with your phone or use Razorpay Checkout.',
+        'warning'
+      );
+      return;
+    }
+
+    setUpiDesktopNotice(false);
+    window.location.href = upiUrl;
+
+    setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        addToast(
+          'No UPI app opened automatically. Please scan the QR code or use Pay via Razorpay.',
+          'warning'
+        );
+      }
+    }, 1500);
   };
 
   // Verify & Complete Payment ONLY using authoritative Razorpay payment proof + server response
@@ -771,8 +809,8 @@ export default function WalletPage({ onNavigate }) {
           MODAL 1: ADD MONEY (FULL GATEWAY + DYNAMIC UPI SUITE)
           ========================================================================= */}
       {isAddMoneyOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white dark:bg-dark-800 rounded-3xl max-w-lg w-full border border-dark-200 dark:border-dark-700 p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-dark-800 rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-dark-200 dark:border-dark-700 p-5 sm:p-6 shadow-2xl space-y-4">
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-dark-100 dark:border-dark-700">
               <div className="flex items-center gap-2.5">
@@ -937,16 +975,25 @@ export default function WalletPage({ onNavigate }) {
                       </div>
 
                       {orderData?.upi?.url && (
-                        <a
-                          href={orderData.upi.url}
-                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                        <button
+                          type="button"
+                          onClick={handleOpenUpiApp}
+                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                         >
                           <Smartphone size={14} />
                           <span>Open UPI App (₹{orderData?.upi?.amount ?? effectiveAmount})</span>
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
+                  {upiDesktopNotice && (
+                    <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-800 dark:text-blue-300 flex items-start gap-2">
+                      <Info size={14} className="shrink-0 mt-0.5 text-blue-600" />
+                      <span>
+                        Desktop browsers cannot launch mobile <code className="font-mono">upi://</code> apps directly. Scan the QR code above with GPay / PhonePe / Paytm on your phone, or click <strong>Pay ₹{orderData?.upi?.amount ?? effectiveAmount} via Razorpay</strong>.
+                      </span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="bg-dark-50/70 dark:bg-dark-900/40 p-4 rounded-2xl border border-dark-200 dark:border-dark-700 space-y-3">
