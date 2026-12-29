@@ -2507,7 +2507,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         currentView === 'admin-workload' ||
         currentView === 'workload') &&
         (() => {
-          const teamMembersList = users.filter((u) => {
+          const teamMembersList = staffUsers.filter((u) => {
             const r = normalizeRole(u.role);
             return r === 'member' || r === 'manager';
           });
@@ -2578,7 +2578,19 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
               {/* Executive KPI Summary Strip */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-white dark:from-dark-800 dark:to-dark-800/70 border border-dark-200 dark:border-dark-700 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentGridFilter('all');
+                    setWorkloadSearch('');
+                  }}
+                  className={`p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-white dark:from-dark-800 dark:to-dark-800/70 border shadow-xs text-left cursor-pointer transition-all hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm ${
+                    agentGridFilter === 'all' && !workloadSearch.trim()
+                      ? 'border-primary-400 dark:border-primary-500 ring-1 ring-primary-400/40'
+                      : 'border-dark-200 dark:border-dark-700'
+                  }`}
+                  title="Show all team employees"
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-dark-500 dark:text-dark-400">
                       Team Employees
@@ -2591,9 +2603,27 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                     {teamMembersList.length}
                   </p>
                   <p className="text-[11px] text-dark-400 mt-0.5">Active operational roster</p>
-                </div>
+                </button>
 
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 to-white dark:from-emerald-950/20 dark:to-dark-800 border border-emerald-200/80 dark:border-emerald-900/50 shadow-xs">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setAgentGridFilter((prev) => (prev === 'online' ? 'all' : 'online'))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAgentGridFilter((prev) => (prev === 'online' ? 'all' : 'online'));
+                    }
+                  }}
+                  className={`p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 to-white dark:from-emerald-950/20 dark:to-dark-800 border shadow-xs text-left cursor-pointer transition-all hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-sm ${
+                    agentGridFilter === 'online'
+                      ? 'border-emerald-500 dark:border-emerald-500 ring-1 ring-emerald-500/40'
+                      : agentGridFilter === 'offline'
+                      ? 'border-slate-400 dark:border-slate-500 ring-1 ring-slate-400/40'
+                      : 'border-emerald-200/80 dark:border-emerald-900/50'
+                  }`}
+                  title="Filter online employees"
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                       Online Now
@@ -2606,14 +2636,48 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                     <p className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
                       {onlineCount}
                     </p>
-                    <span className="text-xs font-semibold text-dark-400">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAgentGridFilter((prev) => (prev === 'offline' ? 'all' : 'offline'));
+                      }}
+                      className={`text-xs font-semibold hover:underline cursor-pointer ${
+                        agentGridFilter === 'offline'
+                          ? 'text-slate-900 dark:text-white underline font-bold'
+                          : 'text-dark-400 hover:text-dark-700 dark:hover:text-dark-200'
+                      }`}
+                      title="Filter offline employees"
+                    >
                       / {offlineCount} offline
-                    </span>
+                    </button>
                   </div>
                   <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">Live active sessions</p>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-50/70 to-white dark:from-blue-950/20 dark:to-dark-800 border border-blue-200/80 dark:border-blue-900/50 shadow-xs">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setAgentGridFilter('all');
+                    setWorkloadSearch('');
+                    setWorkloadViewMode('table');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAgentGridFilter('all');
+                      setWorkloadSearch('');
+                      setWorkloadViewMode('table');
+                    }
+                  }}
+                  className={`p-4 rounded-2xl bg-gradient-to-br from-blue-50/70 to-white dark:from-blue-950/20 dark:to-dark-800 border shadow-xs text-left cursor-pointer transition-all hover:border-blue-400 dark:hover:border-blue-600 hover:shadow-sm ${
+                    workloadViewMode === 'table'
+                      ? 'border-blue-500 dark:border-blue-500 ring-1 ring-blue-500/40'
+                      : 'border-blue-200/80 dark:border-blue-900/50'
+                  }`}
+                  title="Switch to workload balance table view"
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                       Assigned Load
@@ -2622,23 +2686,55 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                       <ArrowRightLeft size={16} />
                     </div>
                   </div>
-                  <div className="flex items-baseline gap-2 mt-2">
+                  <div className="flex items-baseline gap-2 mt-2 flex-wrap">
                     <p className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400">
                       {teamTotalClients + teamTotalLeads}
                     </p>
                     <span className="text-[11px] font-semibold text-dark-500 dark:text-dark-400">
-                      {teamTotalClients} clients • {teamTotalLeads} leads
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleNavigate('contacts');
+                        }}
+                        className="hover:text-blue-600 dark:hover:text-blue-300 hover:underline cursor-pointer"
+                        title="Open Contacts"
+                      >
+                        {teamTotalClients} clients
+                      </button>
+                      {' • '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleNavigate('leads');
+                        }}
+                        className="hover:text-blue-600 dark:hover:text-blue-300 hover:underline cursor-pointer"
+                        title="Open Leads Pipeline"
+                      >
+                        {teamTotalLeads} leads
+                      </button>
                     </span>
                   </div>
                   <p className="text-[11px] text-blue-700/80 dark:text-blue-400/80 mt-0.5">Distributed across team</p>
                 </div>
 
-                <div
-                  className={`p-4 rounded-2xl border shadow-xs ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (unassignedList.length > 0) {
+                      const el = document.getElementById('unassigned-queue-bar');
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    } else {
+                      handleNavigate('contacts');
+                    }
+                  }}
+                  className={`p-4 rounded-2xl border shadow-xs text-left cursor-pointer transition-all hover:shadow-sm ${
                     unassignedList.length > 0
-                      ? 'bg-gradient-to-br from-amber-50/90 to-white dark:from-amber-950/30 dark:to-dark-800 border-amber-300 dark:border-amber-800'
-                      : 'bg-white dark:bg-dark-800 border-dark-200 dark:border-dark-700'
+                      ? 'bg-gradient-to-br from-amber-50/90 to-white dark:from-amber-950/30 dark:to-dark-800 border-amber-300 dark:border-amber-800 hover:border-amber-400'
+                      : 'bg-white dark:bg-dark-800 border-dark-200 dark:border-dark-700 hover:border-emerald-300 dark:hover:border-emerald-700'
                   }`}
+                  title={unassignedList.length > 0 ? 'Jump to unassigned queue' : 'View all contacts'}
                 >
                   <div className="flex items-center justify-between">
                     <span
@@ -2672,12 +2768,12 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                   <p className="text-[11px] text-dark-500 dark:text-dark-400 mt-0.5">
                     {unassignedList.length > 0 ? 'Awaiting owner assignment' : 'All accounts balanced'}
                   </p>
-                </div>
+                </button>
               </div>
 
               {/* Unassigned Queue Quick-Assign Bar */}
               {unassignedList.length > 0 && (
-                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+                <div id="unassigned-queue-bar" className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-4 sm:p-5 shadow-xs">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex-shrink-0 mt-0.5">
@@ -2762,14 +2858,24 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
                 <div className="flex items-center gap-2.5 w-full lg:w-auto">
                   <div className="relative flex-1 lg:w-64">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400 pointer-events-none" />
                     <input
                       type="text"
                       value={workloadSearch}
                       onChange={(e) => setWorkloadSearch(e.target.value)}
                       placeholder="Search employee name, email, phone..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-dark-200 dark:border-dark-700 bg-dark-50/50 dark:bg-dark-900 text-xs text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-dark-200 dark:border-dark-700 bg-dark-50/50 dark:bg-dark-900 text-xs text-dark-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
+                    {workloadSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkloadSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-dark-400 hover:text-dark-700 dark:hover:text-white cursor-pointer"
+                        title="Clear search"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
 
                   <div className="inline-flex rounded-xl p-1 bg-dark-100 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 shrink-0">
@@ -2857,17 +2963,22 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                 </button>
                               </td>
                               <td className="py-3 px-4">
-                                {member.isOnline ? (
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                    Online
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-dark-700 dark:text-slate-400">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                                    Offline
-                                  </span>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = member.isOnline ? 'online' : 'offline';
+                                    setAgentGridFilter((prev) => (prev === next ? 'all' : next));
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] cursor-pointer transition-opacity hover:opacity-85 ${
+                                    member.isOnline
+                                      ? 'font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : 'font-medium bg-slate-100 text-slate-600 dark:bg-dark-700 dark:text-slate-400'
+                                  }`}
+                                  title="Click to toggle presence filter"
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${member.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                                  {member.isOnline ? 'Online' : 'Offline'}
+                                </button>
                               </td>
                               <td className="py-3 px-4">
                                 <button
@@ -2882,14 +2993,33 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                   {isActive ? 'Active' : 'Paused'}
                                 </button>
                               </td>
-                              <td className="py-3 px-4 font-bold text-blue-600 dark:text-blue-400">
-                                {member.assignedCustomers || 0}
+                              <td className="py-3 px-4">
+                                <button
+                                  type="button"
+                                  onClick={() => openInspector(member)}
+                                  className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                  title="Inspect assigned clients"
+                                >
+                                  {member.assignedCustomers || 0}
+                                </button>
                               </td>
-                              <td className="py-3 px-4 font-bold text-emerald-600 dark:text-emerald-400">
-                                {member.assignedLeads || 0}
+                              <td className="py-3 px-4">
+                                <button
+                                  type="button"
+                                  onClick={() => openInspector(member)}
+                                  className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                  title="Inspect assigned leads"
+                                >
+                                  {member.assignedLeads || 0}
+                                </button>
                               </td>
                               <td className="py-3 px-4 min-w-[140px]">
-                                <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openTransferModal(member._id)}
+                                  className="w-full flex items-center gap-2 cursor-pointer group"
+                                  title="Transfer or rebalance workload"
+                                >
                                   <div className="flex-1 h-2 bg-dark-100 dark:bg-dark-700 rounded-full overflow-hidden">
                                     <div
                                       className={`h-full rounded-full ${
@@ -2898,10 +3028,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                                       style={{ width: `${loadPct}%` }}
                                     />
                                   </div>
-                                  <span className="text-[11px] font-mono text-dark-500 dark:text-dark-400 w-7 text-right">
+                                  <span className="text-[11px] font-mono text-dark-500 dark:text-dark-400 group-hover:text-primary-600 w-7 text-right">
                                     {totalLoad}
                                   </span>
-                                </div>
+                                </button>
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex items-center gap-1.5">
@@ -3011,8 +3141,12 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
                             <button
                               type="button"
-                              onClick={() => setAgentGridFilter(member.isOnline ? 'online' : 'offline')}
-                              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                              onClick={() => {
+                                const next = member.isOnline ? 'online' : 'offline';
+                                setAgentGridFilter((prev) => (prev === next ? 'all' : next));
+                              }}
+                              title="Click to toggle presence filter"
+                              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-opacity hover:opacity-85 ${
                                 member.isOnline
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
                                   : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-dark-700 dark:text-slate-400 dark:border-dark-600'
