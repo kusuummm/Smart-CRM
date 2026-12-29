@@ -40,6 +40,8 @@ import {
 import Modal from './Modal';
 import { useToast } from './Toast';
 import { getCallersProgressReport, getCallersProgressDetail } from '../api/users';
+import { getLeads } from '../api/leads';
+import { getCustomers } from '../api/customers';
 
 const OUTCOME_COLORS = {
   Connected: '#10b981',
@@ -101,6 +103,8 @@ export default function CallerProgressReports({ onNavigate }) {
   });
   const [showCustomRange, setShowCustomRange] = useState(false);
   const [reportData, setReportData] = useState(null);
+  const [crmLeadIdentity, setCrmLeadIdentity] = useState({ names: new Set(), emails: new Set(), phones: new Set() });
+  const [overviewTab, setOverviewTab] = useState('users'); // 'users' | 'leads'
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const { addToast } = useToast();
@@ -120,8 +124,35 @@ export default function CallerProgressReports({ onNavigate }) {
         params.startDate = customRange.startDate;
         params.endDate = customRange.endDate;
       }
-      const data = await getCallersProgressReport(params);
+      const [data, leadsRes, customersRes] = await Promise.all([
+        getCallersProgressReport(params),
+        getLeads({ limit: 500 }).catch(() => ({ leads: [] })),
+        getCustomers({ limit: 500 }).catch(() => ({ customers: [] })),
+      ]);
       setReportData(data);
+
+      const names = new Set();
+      const emails = new Set();
+      const phones = new Set();
+      const addPhone = (raw) => {
+        const d = String(raw || '').replace(/\D/g, '').slice(-10);
+        if (d.length === 10) phones.add(d);
+      };
+      (leadsRes?.leads || []).forEach((l) => {
+        const n = (l.customerName || l.name || l.customerId?.name || '').toLowerCase().trim();
+        const e = (l.email || l.customerId?.email || '').toLowerCase().trim();
+        if (n) names.add(n);
+        if (e) emails.add(e);
+        addPhone(l.phone || l.mobile || l.customerId?.mobile || l.customerId?.phone);
+      });
+      (customersRes?.customers || []).forEach((c) => {
+        const n = (c.name || '').toLowerCase().trim();
+        const e = (c.email || '').toLowerCase().trim();
+        if (n) names.add(n);
+        if (e) emails.add(e);
+        addPhone(c.mobile || c.phone);
+      });
+      setCrmLeadIdentity({ names, emails, phones });
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to load lead progress report', 'error');
     } finally {
@@ -201,6 +232,22 @@ export default function CallerProgressReports({ onNavigate }) {
   const pipelineDist = reportData?.pipelineDistribution || [];
   const callOutcomes = reportData?.callOutcomes || [];
   const callersBreakdown = reportData?.callersBreakdown || [];
+  const isLeadEntry = (caller) => {
+    if (!caller) return false;
+    if (caller.isLeadRecord) return true;
+    const roleLower = String(caller.role || '').toLowerCase().trim();
+    if (roleLower === 'lead') return true;
+    const n = String(caller.name || '').toLowerCase().trim();
+    const e = String(caller.email || '').toLowerCase().trim();
+    const p = String(caller.phone || '').replace(/\D/g, '').slice(-10);
+    if (e && crmLeadIdentity.emails.has(e)) return true;
+    if (n && crmLeadIdentity.names.has(n)) return true;
+    if (p.length === 10 && crmLeadIdentity.phones.has(p)) return true;
+    return false;
+  };
+  const usersBreakdown = callersBreakdown.filter((c) => !isLeadEntry(c));
+  const leadsBreakdown = callersBreakdown.filter((c) => isLeadEntry(c));
+  const activeBreakdownList = overviewTab === 'leads' ? leadsBreakdown : usersBreakdown;
 
   // Filtered detailed logs inside modal
   const filteredLogs = (selectedDayDetail?.logs || []).filter((log) => {
@@ -670,27 +717,56 @@ export default function CallerProgressReports({ onNavigate }) {
         </div>
       </div>
 
-      {/* CALLERS AGGREGATE SUMMARY TABLE */}
+      {/* CALLERS AGGREGATE SUMMARY TABLE (Users & Leads strictly separated) */}
       <div className="bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-dark-200 dark:border-dark-700 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 className="font-bold text-sm text-dark-900 dark:text-white">
-              Contributing Leads Overview
+              {overviewTab === 'leads' ? 'Contributing Leads Overview' : 'Contributing Users Overview'}
             </h4>
             <p className="text-xs text-dark-500">
-              Breakdown of total calls, talk time, and conversions logged by each lead in this period
+              {overviewTab === 'leads'
+                ? 'CRM lead records kept separate from staff team users'
+                : 'Breakdown of total calls, talk time, and conversions logged by each team user in this period'}
             </p>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-dark-100 dark:bg-dark-700 text-dark-600 dark:text-dark-300">
-            {callersBreakdown.length} Leads
-          </span>
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-dark-100 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setOverviewTab('users')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                overviewTab === 'users'
+                  ? 'bg-white dark:bg-dark-800 text-primary-600 dark:text-primary-400 shadow-2xs'
+                  : 'text-dark-600 dark:text-dark-400 hover:text-dark-900 dark:hover:text-white'
+              }`}
+            >
+              <span>Users</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                {usersBreakdown.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOverviewTab('leads')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                overviewTab === 'leads'
+                  ? 'bg-white dark:bg-dark-800 text-amber-700 dark:text-amber-300 shadow-2xs'
+                  : 'text-dark-600 dark:text-dark-400 hover:text-dark-900 dark:hover:text-white'
+              }`}
+            >
+              <span>Leads</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                {leadsBreakdown.length}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-dark-50 dark:bg-dark-700/60 text-dark-500 font-semibold uppercase tracking-wider text-[11px]">
-                <th className="px-4 py-3 text-left">Lead</th>
+                <th className="px-4 py-3 text-left">{overviewTab === 'leads' ? 'Lead' : 'User'}</th>
                 <th className="px-4 py-3 text-center">Total Calls</th>
                 <th className="px-4 py-3 text-center">Connected</th>
                 <th className="px-4 py-3 text-center">Talk Time</th>
@@ -701,19 +777,27 @@ export default function CallerProgressReports({ onNavigate }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-dark-200 dark:divide-dark-700">
-              {callersBreakdown.length === 0 ? (
+              {activeBreakdownList.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-dark-400">
-                    No lead activity records found in this time period.
+                    {overviewTab === 'leads'
+                      ? 'No lead records found in this time period.'
+                      : 'No team user activity records found in this time period.'}
                   </td>
                 </tr>
               ) : (
-                  callersBreakdown.map((caller) => (
+                  activeBreakdownList.map((caller) => (
                     <tr key={caller.callerId} className="hover:bg-dark-50 dark:hover:bg-dark-700/50 transition-colors">
                       <td className="px-4 py-3 font-medium text-dark-900 dark:text-white">
                         <div className="flex items-center gap-2.5">
                           <div className="relative">
-                            <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-950 text-primary-700 dark:text-primary-300 flex items-center justify-center font-bold text-xs">
+                            <div
+                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
+                                overviewTab === 'leads'
+                                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                                  : 'bg-primary-100 dark:bg-primary-950 text-primary-700 dark:text-primary-300'
+                              }`}
+                            >
                               {caller.avatar || 'TC'}
                             </div>
                             {caller.isOnline && (
@@ -728,8 +812,17 @@ export default function CallerProgressReports({ onNavigate }) {
                             }}
                             title={`Click to view all leads assigned to ${caller.name}`}
                           >
-                            <p className="font-bold group-hover/caller:text-primary-600 transition-colors flex items-center gap-1">
-                              {caller.name}
+                            <p className="font-bold group-hover/caller:text-primary-600 transition-colors flex items-center gap-1.5">
+                              <span>{caller.name}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${
+                                  overviewTab === 'leads'
+                                    ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+                                }`}
+                              >
+                                {overviewTab === 'leads' ? 'LEAD' : 'USER'}
+                              </span>
                               <ArrowUpRight size={11} className="opacity-0 group-hover/caller:opacity-100 transition-opacity text-primary-600" />
                             </p>
                             <p className="text-[10px] text-dark-400">{caller.email}</p>
