@@ -415,8 +415,13 @@ export default function EodSheet({ onNavigate }) {
                 className="px-3 py-1.5 bg-white dark:bg-dark-900 border border-dark-200 dark:border-dark-700 rounded-xl text-dark-800 dark:text-dark-200 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
               />
               <button
+                type="button"
                 onClick={() => setSelectedDate(todayStr)}
-                className="px-2.5 py-1.5 rounded-lg bg-dark-50 dark:bg-dark-900 text-dark-600 dark:text-dark-300 hover:bg-dark-100 font-medium transition-colors"
+                className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                  selectedDate === todayStr
+                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    : 'bg-dark-50 dark:bg-dark-900 text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700'
+                }`}
               >
                 Today
               </button>
@@ -447,7 +452,16 @@ export default function EodSheet({ onNavigate }) {
           {/* Oversight KPI Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* 1. Submission Rate */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs relative overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setAdminStatusFilter('all');
+                setAdminSearch('');
+                document.getElementById('eod-submissions-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 hover:border-blue-400 dark:hover:border-blue-600 hover:shadow-md shadow-xs relative overflow-hidden text-left cursor-pointer transition-all"
+              title="Jump to Member EOD Submissions"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-600 dark:text-dark-400">
                   Submission Rate
@@ -462,10 +476,18 @@ export default function EodSheet({ onNavigate }) {
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
                 {adminSummary?.submittedCount || 0} of {adminSummary?.totalMembers || 0} members submitted
               </span>
-            </div>
+            </button>
 
             {/* 2. Missing Submissions */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs relative overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                const targetId = adminSummary?.missing?.length > 0 ? 'eod-missing-queue' : 'eod-submissions-table';
+                document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 hover:border-rose-400 dark:hover:border-rose-600 hover:shadow-md shadow-xs relative overflow-hidden text-left cursor-pointer transition-all"
+              title={adminSummary?.missing?.length > 0 ? 'Jump to missing submissions list' : 'View submissions'}
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-600 dark:text-dark-400">
                   Missing EODs
@@ -480,10 +502,15 @@ export default function EodSheet({ onNavigate }) {
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
                 {adminSummary?.missingCount > 0 ? 'Requires follow-up reminder' : 'All members submitted!'}
               </span>
-            </div>
+            </button>
 
             {/* 3. Team Calls Reported */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs relative overflow-hidden">
+            <button
+              type="button"
+              onClick={() => onNavigate?.('admin-reports')}
+              className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-md shadow-xs relative overflow-hidden text-left cursor-pointer transition-all"
+              title="Open Lead Progress Reports"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-600 dark:text-dark-400">
                   Calls Reported Today
@@ -498,10 +525,15 @@ export default function EodSheet({ onNavigate }) {
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
                 {adminSummary?.totals?.callsConnected || 0} connected calls
               </span>
-            </div>
+            </button>
 
             {/* 4. Deals & Leads Closed */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs relative overflow-hidden">
+            <button
+              type="button"
+              onClick={() => onNavigate?.('leads')}
+              className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 hover:border-violet-400 dark:hover:border-violet-600 hover:shadow-md shadow-xs relative overflow-hidden text-left cursor-pointer transition-all"
+              title="Open Leads Pipeline"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-600 dark:text-dark-400">
                   Deals Closed Today
@@ -516,12 +548,15 @@ export default function EodSheet({ onNavigate }) {
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
                 {adminSummary?.totals?.leadsGenerated || 0} fresh leads generated
               </span>
-            </div>
+            </button>
           </div>
 
           {/* Missing Submissions Queue (If any) */}
           {adminSummary?.missing && adminSummary.missing.length > 0 && (
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-rose-50/80 via-white to-white dark:from-rose-950/20 dark:via-dark-800 dark:to-dark-800 border border-rose-200/70 dark:border-rose-900/40 shadow-xs space-y-3">
+            <div
+              id="eod-missing-queue"
+              className="p-5 rounded-2xl bg-gradient-to-r from-rose-50/80 via-white to-white dark:from-rose-950/20 dark:via-dark-800 dark:to-dark-800 border border-rose-200/70 dark:border-rose-900/40 shadow-xs space-y-3 scroll-mt-20"
+            >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <AlertCircle size={17} className="text-rose-600" />
@@ -538,13 +573,37 @@ export default function EodSheet({ onNavigate }) {
                 {adminSummary.missing.map(({ user: m }) => (
                   <div
                     key={m._id}
-                    className="p-3 rounded-xl bg-white dark:bg-dark-900 border border-rose-100 dark:border-rose-900/30 shadow-2xs flex items-center justify-between gap-2"
+                    className="p-3 rounded-xl bg-white dark:bg-dark-900 border border-rose-100 dark:border-rose-900/30 hover:border-rose-300 dark:hover:border-rose-700 shadow-2xs flex items-center justify-between gap-2 transition-colors"
                   >
-                    <div>
-                      <p className="text-xs font-bold text-dark-900 dark:text-white">{m.name}</p>
-                      <span className="text-[10px] text-dark-400 block">{m.phone || m.email}</span>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleNudgeMember(m)}
+                        className="text-xs font-bold text-dark-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 hover:underline truncate block text-left cursor-pointer"
+                        title={`Send EOD reminder to ${m.name}`}
+                      >
+                        {m.name}
+                      </button>
+                      {m.phone ? (
+                        <a
+                          href={`tel:${m.phone}`}
+                          className="text-[10px] text-dark-400 hover:text-primary-600 hover:underline block w-fit cursor-pointer"
+                          title={`Call ${m.phone}`}
+                        >
+                          {m.phone}
+                        </a>
+                      ) : m.email ? (
+                        <a
+                          href={`mailto:${m.email}`}
+                          className="text-[10px] text-dark-400 hover:text-primary-600 hover:underline block truncate max-w-[160px] cursor-pointer"
+                          title={m.email}
+                        >
+                          {m.email}
+                        </a>
+                      ) : null}
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleNudgeMember(m)}
                       className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer shrink-0"
                       title="Send WhatsApp Nudge"
@@ -559,7 +618,10 @@ export default function EodSheet({ onNavigate }) {
           )}
 
           {/* All EOD Submissions Table */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs space-y-4">
+          <div
+            id="eod-submissions-table"
+            className="p-6 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 shadow-xs space-y-4 scroll-mt-20"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-heading font-bold text-dark-900 dark:text-white">
@@ -570,16 +632,46 @@ export default function EodSheet({ onNavigate }) {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex p-0.5 rounded-xl bg-dark-100 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 text-[11px] font-semibold">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'submitted', label: 'Submitted' },
+                    { id: 'reviewed', label: 'Reviewed' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setAdminStatusFilter(st.id)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                        adminStatusFilter === st.id
+                          ? 'bg-white dark:bg-dark-800 text-blue-600 dark:text-blue-400 shadow-2xs font-bold'
+                          : 'text-dark-500 hover:text-dark-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="relative">
-                  <Search size={14} className="absolute left-3 top-2.5 text-dark-400" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400 pointer-events-none" />
                   <input
                     type="text"
                     value={adminSearch}
                     onChange={(e) => setAdminSearch(e.target.value)}
                     placeholder="Search staff, notes..."
-                    className="pl-8 pr-3 py-1.5 bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 rounded-xl text-xs text-dark-800 dark:text-dark-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    className="pl-8 pr-7 py-1.5 bg-dark-50 dark:bg-dark-900 border border-dark-200 dark:border-dark-700 rounded-xl text-xs text-dark-800 dark:text-dark-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
+                  {adminSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-dark-400 hover:text-dark-700 dark:hover:text-white cursor-pointer"
+                      title="Clear search"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -601,16 +693,27 @@ export default function EodSheet({ onNavigate }) {
                 <tbody className="divide-y divide-dark-100 dark:divide-dark-700/40">
                   {allSubmissions
                     .filter((item) => {
+                      if (adminStatusFilter !== 'all' && (item.status || 'submitted') !== adminStatusFilter) {
+                        return false;
+                      }
                       if (!adminSearch) return true;
                       const q = adminSearch.toLowerCase();
                       return (
                         (item.userName || '').toLowerCase().includes(q) ||
+                        (item.userEmail || '').toLowerCase().includes(q) ||
                         (item.keyAchievements || '').toLowerCase().includes(q) ||
                         (item.challenges || '').toLowerCase().includes(q)
                       );
                     })
                     .map((report) => (
-                      <tr key={report._id} className="hover:bg-dark-50/50 dark:hover:bg-dark-700/30">
+                      <tr
+                        key={report._id}
+                        onClick={() => {
+                          setSelectedReportForReview(report);
+                          setReviewFeedback(report.adminFeedback || '');
+                        }}
+                        className="hover:bg-dark-50/70 dark:hover:bg-dark-700/40 transition-colors cursor-pointer"
+                      >
                         <td className="py-3.5 px-2 font-bold text-dark-900 dark:text-white">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
@@ -657,13 +760,19 @@ export default function EodSheet({ onNavigate }) {
                             <span className="text-dark-400 text-[11px]">No notes</span>
                           )}
                         </td>
-                        <td className="py-3.5 px-2">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        <td className="py-3.5 px-2" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const st = report.status === 'reviewed' ? 'reviewed' : 'submitted';
+                              setAdminStatusFilter((prev) => (prev === st ? 'all' : st));
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer hover:opacity-85 transition-opacity ${
                               report.status === 'reviewed'
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400'
                                 : 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-400'
                             }`}
+                            title="Click to filter by status"
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
@@ -671,10 +780,11 @@ export default function EodSheet({ onNavigate }) {
                               }`}
                             ></span>
                             {report.status === 'reviewed' ? 'Reviewed' : 'Submitted'}
-                          </span>
+                          </button>
                         </td>
-                        <td className="py-3.5 px-2 text-right">
+                        <td className="py-3.5 px-2 text-right" onClick={(e) => e.stopPropagation()}>
                           <button
+                            type="button"
                             onClick={() => {
                               setSelectedReportForReview(report);
                               setReviewFeedback(report.adminFeedback || '');
