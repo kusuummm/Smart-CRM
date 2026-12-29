@@ -104,11 +104,7 @@ export default function Settings({ onNavigate }) {
 
   // --- 3. MEMBER WORKSPACE SETTINGS (Role-specific for Members / Frontline Agents) ---
   const [memberSettings, setMemberSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem('smartcrm_member_settings');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {
+    const defaults = {
       dialerMode: 'webrtc', // 'webrtc' | 'phonelink' | 'mobile_companion'
       postCallWrapupTimer: 30, // seconds: 0, 15, 30, 60
       autoAdvanceFollowup: true,
@@ -121,6 +117,11 @@ export default function Settings({ onNavigate }) {
         'Price quotation sent, follow-up pending with decision maker.',
       ],
     };
+    try {
+      const saved = localStorage.getItem('smartcrm_member_settings');
+      if (saved) return { ...defaults, ...JSON.parse(saved) };
+    } catch {}
+    return defaults;
   });
 
   // --- 4. ADMIN GOVERNANCE SETTINGS (Role-specific for Admins & Owners) ---
@@ -150,10 +151,10 @@ export default function Settings({ onNavigate }) {
       .then((res) => {
         if (res.settings) {
           const s = res.settings;
-          if (s.callRecording) setCallRecording(s.callRecording);
-          if (s.notifications) setNotifications(s.notifications);
-          if (s.memberSettings) setMemberSettings(s.memberSettings);
-          if (s.adminSettings) setAdminSettings(s.adminSettings);
+          if (s.callRecording) setCallRecording((prev) => ({ ...prev, ...s.callRecording }));
+          if (s.notifications) setNotifications((prev) => ({ ...prev, ...s.notifications }));
+          if (s.memberSettings) setMemberSettings((prev) => ({ ...prev, ...s.memberSettings }));
+          if (s.adminSettings) setAdminSettings((prev) => ({ ...prev, ...s.adminSettings }));
         }
       })
       .catch(() => {});
@@ -537,7 +538,7 @@ export default function Settings({ onNavigate }) {
                       Dialer Mode
                     </span>
                     <span className="font-bold text-white text-sm capitalize">
-                      {memberSettings.dialerMode.replace('_', ' ')}
+                      {String(memberSettings?.dialerMode || 'webrtc').replace('_', ' ')}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15">
@@ -1733,7 +1734,7 @@ export default function Settings({ onNavigate }) {
                           const parsed = JSON.parse(event.target.result);
                           if (parsed.callRecording) setCallRecording(parsed.callRecording);
                           if (parsed.notifications) setNotifications(parsed.notifications);
-                          if (parsed.memberSettings) setMemberSettings(parsed.memberSettings);
+                          if (parsed.memberSettings) setMemberSettings((prev) => ({ ...prev, ...parsed.memberSettings }));
                           if (parsed.adminSettings && isAdmin) setAdminSettings(parsed.adminSettings);
                           if (parsed.themeColor) setThemeColor(parsed.themeColor);
                           if (parsed.timezone) setTimezone(parsed.timezone);
@@ -1791,7 +1792,7 @@ export default function Settings({ onNavigate }) {
             <div className="flex items-center justify-between py-1 border-b border-dark-100 dark:border-dark-700/60">
               <span className="text-dark-500 dark:text-dark-400">Dialer Mode:</span>
               <span className="font-semibold text-dark-900 dark:text-white capitalize">
-                {memberSettings.dialerMode.replace('_', ' ')}
+                {String(memberSettings?.dialerMode || 'webrtc').replace('_', ' ')}
               </span>
             </div>
 
@@ -1829,7 +1830,7 @@ export default function Settings({ onNavigate }) {
 
             <div className="flex items-center justify-between py-1 border-b border-dark-100 dark:border-dark-700/60">
               <span className="text-dark-500 dark:text-dark-400">Timezone:</span>
-              <span className="font-medium text-dark-900 dark:text-white">{timezone.split('/')[1]?.replace('_', ' ') || timezone}</span>
+              <span className="font-medium text-dark-900 dark:text-white">{String(timezone || 'Asia/Kolkata').split('/')[1]?.replace('_', ' ') || timezone || 'Asia/Kolkata'}</span>
             </div>
 
             <div className="flex items-center justify-between py-1">
