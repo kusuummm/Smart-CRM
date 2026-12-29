@@ -162,6 +162,14 @@ export default function Sidebar({
 
   // Admin Control Center (Operations & Users)
   const adminMenuItems = [
+    { type: 'header', label: 'ORGANIZATION & TOOLS' },
+    { id: 'teams', label: 'Teams', icon: Users },
+    { id: 'automations', label: 'Automations', icon: Cpu },
+    { id: 'broadcast', label: 'Broadcast', icon: Radio },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'wallet', label: 'Wallet', icon: Wallet },
+    { id: 'settings', label: 'Settings', icon: Settings },
+
     { type: 'header', label: 'ADMIN CONTROL CENTER' },
     { id: 'admin-panel', label: 'Dashboard Overview', icon: Shield },
     { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
@@ -172,18 +180,19 @@ export default function Sidebar({
     { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
     { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
     { id: 'admin-system', label: 'System Diagnostics', icon: Database },
+  ];
 
-    { type: 'header', label: 'ORGANIZATION & TOOLS' },
+  // Owner Control Center (Full Supreme Organization Access including Billing & Diagnostics)
+  const ownerMenuItems = [
+    { type: 'header', label: 'ORGANIZATION & BILLING' },
     { id: 'teams', label: 'Teams', icon: Users },
     { id: 'automations', label: 'Automations', icon: Cpu },
     { id: 'broadcast', label: 'Broadcast', icon: Radio },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'wallet', label: 'Wallet', icon: Wallet },
+    { id: 'plans-billing', label: 'Plans & Billing', icon: CreditCard },
     { id: 'settings', label: 'Settings', icon: Settings },
-  ];
 
-  // Owner Control Center (Full Supreme Organization Access including Billing & Diagnostics)
-  const ownerMenuItems = [
     { type: 'header', label: 'OWNER CONTROL CENTER' },
     { id: 'admin-panel', label: 'Dashboard Overview', icon: Shield },
     { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
@@ -194,15 +203,6 @@ export default function Sidebar({
     { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
     { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
     { id: 'admin-system', label: 'System Diagnostics', icon: Database },
-
-    { type: 'header', label: 'ORGANIZATION & BILLING' },
-    { id: 'teams', label: 'Teams', icon: Users },
-    { id: 'automations', label: 'Automations', icon: Cpu },
-    { id: 'broadcast', label: 'Broadcast', icon: Radio },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'wallet', label: 'Wallet', icon: Wallet },
-    { id: 'plans-billing', label: 'Plans & Billing', icon: CreditCard },
-    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const menuItems = userIsOwner
