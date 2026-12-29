@@ -171,15 +171,15 @@ export default function Sidebar({
     { id: 'settings', label: 'Settings', icon: Settings },
 
     { type: 'header', label: 'ADMIN CONTROL CENTER' },
-    { id: 'admin-panel', label: 'Dashboard Overview', icon: Shield },
-    { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
-    { id: 'admin-users', label: 'Users & Approvals', icon: UserCheck },
-    { id: 'admin-tasks', label: 'Lead Tasks & Schedules', icon: CheckSquare },
-    { id: 'admin-workload', label: 'Presence & Workload', icon: ArrowRightLeft },
-    { id: 'admin-reports', label: 'Lead Progress Reports', icon: BarChart2 },
-    { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
-    { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
-    { id: 'admin-system', label: 'System Diagnostics', icon: Database },
+    { id: 'admin-panel', label: 'Overview', icon: Shield },
+    { id: 'admin-applications', label: 'Applications', icon: FileText },
+    { id: 'admin-users', label: 'Users', icon: UserCheck },
+    { id: 'admin-tasks', label: 'Tasks', icon: CheckSquare },
+    { id: 'admin-workload', label: 'Workload', icon: ArrowRightLeft },
+    { id: 'admin-reports', label: 'Reports', icon: BarChart2 },
+    { id: 'eod-sheet', label: 'EOD Sheet', icon: FileSpreadsheet },
+    { id: 'admin-audit', label: 'Activity Log', icon: Clock },
+    { id: 'admin-system', label: 'System Health', icon: Database },
   ];
 
   // Owner Control Center (Full Supreme Organization Access including Billing & Diagnostics)
@@ -194,15 +194,15 @@ export default function Sidebar({
     { id: 'settings', label: 'Settings', icon: Settings },
 
     { type: 'header', label: 'OWNER CONTROL CENTER' },
-    { id: 'admin-panel', label: 'Dashboard Overview', icon: Shield },
-    { id: 'admin-applications', label: 'Applications & Docs', icon: FileText },
-    { id: 'admin-users', label: 'Users & Approvals', icon: UserCheck },
-    { id: 'admin-tasks', label: 'Lead Tasks & Schedules', icon: CheckSquare },
-    { id: 'admin-workload', label: 'Presence & Workload', icon: ArrowRightLeft },
-    { id: 'admin-reports', label: 'Lead Progress Reports', icon: BarChart2 },
-    { id: 'eod-sheet', label: 'EOD Oversight Console', icon: FileSpreadsheet },
-    { id: 'admin-audit', label: 'Audit Activity Log', icon: Clock },
-    { id: 'admin-system', label: 'System Diagnostics', icon: Database },
+    { id: 'admin-panel', label: 'Overview', icon: Shield },
+    { id: 'admin-applications', label: 'Applications', icon: FileText },
+    { id: 'admin-users', label: 'Users', icon: UserCheck },
+    { id: 'admin-tasks', label: 'Tasks', icon: CheckSquare },
+    { id: 'admin-workload', label: 'Workload', icon: ArrowRightLeft },
+    { id: 'admin-reports', label: 'Reports', icon: BarChart2 },
+    { id: 'eod-sheet', label: 'EOD Sheet', icon: FileSpreadsheet },
+    { id: 'admin-audit', label: 'Activity Log', icon: Clock },
+    { id: 'admin-system', label: 'System Health', icon: Database },
   ];
 
   const menuItems = userIsOwner
