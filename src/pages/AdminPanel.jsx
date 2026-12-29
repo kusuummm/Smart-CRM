@@ -97,7 +97,7 @@ import {
   rejectUser,
 } from '../api/users';
 import { getCustomers, createCustomer, updateCustomer, bulkAssignCustomers } from '../api/customers';
-import { getLeads } from '../api/leads';
+import { getLeads, updateLeadStatus } from '../api/leads';
 import { getFollowUps, createFollowUp, updateFollowUp, deleteFollowUp } from '../api/followups';
 import { testEmailDelivery } from '../api/emails';
 import { getWhatsAppConfig, updateWhatsAppConfig, testWhatsAppConnection, autoDiscoverWhatsAppContact } from '../api/whatsapp';
@@ -141,6 +141,8 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
   // Data states
   const [users, setUsers] = useState([]);
+  const [crmLeadsList, setCrmLeadsList] = useState([]);
+  const [crmCustomersList, setCrmCustomersList] = useState([]);
   const [systemOverview, setSystemOverview] = useState(null);
   const [liveLeadsCount, setLiveLeadsCount] = useState(null);
   const [liveClientsCount, setLiveClientsCount] = useState(null);
@@ -153,6 +155,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
 
   // Search & Filters
+  const [usersDirectoryTab, setUsersDirectoryTab] = useState('users'); // 'users' | 'leads'
+  const [leadTabSearch, setLeadTabSearch] = useState('');
+  const [leadTabStatusFilter, setLeadTabStatusFilter] = useState('all');
+  const [leadTabAssigneeFilter, setLeadTabAssigneeFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'admin' | 'telecaller'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'pending'
@@ -558,11 +564,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         getAuditLogs().catch(() => ({ activities: [] })),
         getCustomers({ unassigned: 'true', limit: 100 }).catch(() => ({ customers: [] })),
         getFollowUps({ limit: 100 }).catch(() => ({ followUps: [] })),
-        getLeads({ limit: 1 }).catch(() => ({ total: 0 })),
-        getCustomers({ limit: 1 }).catch(() => ({ total: 0 })),
+        getLeads({ limit: 500 }).catch(() => ({ leads: [], total: 0 })),
+        getCustomers({ limit: 500 }).catch(() => ({ customers: [], total: 0 })),
       ]);
 
       setUsers(usersData.users || []);
+      setCrmLeadsList(leadsData.leads || []);
+      setCrmCustomersList(clientsData.customers || []);
       if (overviewData.overview) setSystemOverview(overviewData.overview);
       setAuditLogs(auditData.activities || []);
       setUnassignedList(unassignedData.customers || []);
@@ -586,30 +594,203 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     return () => clearInterval(liveTimer);
   }, [loadData]);
 
-  // Operational users (Members, Telecallers, Managers) for reassignment options
+  // Build lookup sets of CRM Lead / Customer identities so leads are kept strictly separate from staff Users
+  const leadCustomerIdentity = useMemo(() => {
+    const names = new Set();
+    const emails = new Set();
+    const phones = new Set();
+    const addPhone = (raw) => {
+      const digits = String(raw || '').replace(/\D/g, '').slice(-10);
+      if (digits.length === 10) phones.add(digits);
+    };
+    crmLeadsList.forEach((l) => {
+      const n = (l.customerName || l.name || l.customerId?.name || '').toLowerCase().trim();
+      const e = (l.email || l.customerId?.email || '').toLowerCase().trim();
+      if (n) names.add(n);
+      if (e) emails.add(e);
+      addPhone(l.phone || l.mobile || l.customerId?.mobile || l.customerId?.phone);
+    });
+    crmCustomersList.forEach((c) => {
+      const n = (c.name || '').toLowerCase().trim();
+      const e = (c.email || '').toLowerCase().trim();
+      if (n) names.add(n);
+      if (e) emails.add(e);
+      addPhone(c.mobile || c.phone);
+    });
+    return { names, emails, phones };
+  }, [crmLeadsList, crmCustomersList]);
+
+  const isUserALeadRecord = useCallback(
+    (u) => {
+      if (!u) return false;
+      const rawRole = (u.role || '').toLowerCase().trim();
+      // Never hide admins/owners or the currently signed-in account from Users
+      if (rawRole === 'admin' || rawRole === 'owner') return false;
+      const selfId = currentUser?.id || currentUser?._id;
+      if (selfId && String(u._id) === String(selfId)) return false;
+      // Explicit lead role
+      if (rawRole === 'lead') return true;
+      // Matches a CRM Lead or Customer record by name, email, or 10-digit mobile
+      const n = (u.name || '').toLowerCase().trim();
+      const e = (u.email || '').toLowerCase().trim();
+      const p = String(u.phone || '').replace(/\D/g, '').slice(-10);
+      if (e && leadCustomerIdentity.emails.has(e)) return true;
+      if (n && leadCustomerIdentity.names.has(n)) return true;
+      if (p.length === 10 && leadCustomerIdentity.phones.has(p)) return true;
+      return false;
+    },
+    [currentUser, leadCustomerIdentity]
+  );
+
+  // Strictly CRM staff accounts (excluding CRM leads/customers)
+  const staffUsers = useMemo(() => {
+    return users.filter((u) => !isUserALeadRecord(u));
+  }, [users, isUserALeadRecord]);
+
+  // Combined CRM Leads list for the dedicated Leads tab on /admin/users
+  const separatedLeads = useMemo(() => {
+    const items = crmLeadsList.map((l) => {
+      const cust = l.customerId && typeof l.customerId === 'object' ? l.customerId : {};
+      const assignedId = typeof l.telecallerId === 'object' ? l.telecallerId?._id : l.telecallerId;
+      const assignedObj = assignedId ? users.find((u) => String(u._id) === String(assignedId)) : null;
+      return {
+        _id: l._id,
+        kind: 'lead',
+        name: l.customerName || cust.name || 'Unnamed Lead',
+        email: l.email || cust.email || '',
+        phone: l.phone || l.mobile || cust.mobile || cust.phone || '',
+        company: cust.company || '',
+        leadSource: cust.leadSource || '',
+        status: (l.status || cust.status || 'new').toLowerCase(),
+        assignedToId: assignedId ? String(assignedId) : '',
+        assignedToName: assignedObj?.name || cust.assignedTelecaller || '',
+        originLabel: 'Lead Pipeline',
+        createdAt: l.createdAt,
+      };
+    });
+
+    const seenKeys = new Set();
+    items.forEach((it) => {
+      if (it.email) seenKeys.add(`e:${it.email.toLowerCase().trim()}`);
+      if (it.name) seenKeys.add(`n:${it.name.toLowerCase().trim()}`);
+      const d = String(it.phone || '').replace(/\D/g, '').slice(-10);
+      if (d.length === 10) seenKeys.add(`p:${d}`);
+    });
+
+    // Include any non-admin user account explicitly flagged as a lead (e.g. role === 'lead') not yet in Lead pipeline
+    users.forEach((u) => {
+      if (!isUserALeadRecord(u)) return;
+      const eKey = u.email ? `e:${u.email.toLowerCase().trim()}` : '';
+      const nKey = u.name ? `n:${u.name.toLowerCase().trim()}` : '';
+      const d = String(u.phone || '').replace(/\D/g, '').slice(-10);
+      const pKey = d.length === 10 ? `p:${d}` : '';
+      if ((eKey && seenKeys.has(eKey)) || (nKey && seenKeys.has(nKey)) || (pKey && seenKeys.has(pKey))) {
+        return;
+      }
+      items.push({
+        _id: `user-lead-${u._id}`,
+        userRecordId: u._id,
+        kind: 'user-lead',
+        name: u.name || 'Unnamed Lead',
+        email: u.email || '',
+        phone: u.phone || '',
+        company: '',
+        leadSource: 'User Account',
+        status: (u.status || 'pending').toLowerCase(),
+        assignedToId: '',
+        assignedToName: '',
+        originLabel: (u.role || '').toLowerCase() === 'lead' ? 'Lead Role' : 'Matched Lead',
+        createdAt: u.createdAt,
+      });
+    });
+
+    return items;
+  }, [crmLeadsList, users, isUserALeadRecord]);
+
+  const leadTabStatuses = useMemo(() => {
+    const set = new Set(['new', 'contacted', 'interested', 'follow-up', 'converted', 'closed']);
+    separatedLeads.forEach((l) => {
+      if (l.status) set.add(l.status);
+    });
+    return Array.from(set);
+  }, [separatedLeads]);
+
+  const filteredSeparatedLeads = useMemo(() => {
+    const q = leadTabSearch.trim().toLowerCase();
+    return separatedLeads.filter((l) => {
+      if (leadTabStatusFilter !== 'all' && l.status !== leadTabStatusFilter) return false;
+      if (leadTabAssigneeFilter === 'unassigned' && l.assignedToId) return false;
+      if (
+        leadTabAssigneeFilter !== 'all' &&
+        leadTabAssigneeFilter !== 'unassigned' &&
+        String(l.assignedToId) !== String(leadTabAssigneeFilter)
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${l.name} ${l.email} ${l.phone} ${l.company} ${l.leadSource} ${l.assignedToName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [separatedLeads, leadTabSearch, leadTabStatusFilter, leadTabAssigneeFilter]);
+
+  const handleReassignLeadFromAdmin = async (leadItem, newMemberId) => {
+    if (!leadItem || leadItem.kind !== 'lead') return;
+    const targetMember = staffUsers.find((u) => String(u._id) === String(newMemberId));
+    const prevLead = crmLeadsList.find((l) => String(l._id) === String(leadItem._id));
+    try {
+      setCrmLeadsList((prev) =>
+        prev.map((l) =>
+          String(l._id) === String(leadItem._id)
+            ? { ...l, telecallerId: newMemberId || null }
+            : l
+        )
+      );
+      await updateLeadStatus(leadItem._id, {
+        telecallerId: newMemberId || 'unassigned',
+        status: leadItem.status,
+      });
+      addToast(
+        newMemberId && targetMember
+          ? `Lead assigned to ${targetMember.name}!`
+          : 'Lead moved to unassigned.',
+        'success'
+      );
+    } catch (err) {
+      if (prevLead) {
+        setCrmLeadsList((prev) =>
+          prev.map((l) => (String(l._id) === String(leadItem._id) ? prevLead : l))
+        );
+      }
+      addToast(err?.response?.data?.message || 'Failed to reassign lead', 'error');
+    }
+  };
+
+  // Operational users (Members, Telecallers, Managers) for reassignment options — excluding CRM leads
   const telecallers = useMemo(() => {
-    return users.filter((u) => {
+    return staffUsers.filter((u) => {
       const r = normalizeRole(u.role);
       return (r === 'member' || r === 'manager') && u.status === 'active';
     });
-  }, [users]);
+  }, [staffUsers]);
 
-  // All assignable users for task filters and task assignment/reassignment
+  // All assignable users for task filters and task assignment/reassignment — excluding CRM leads
   const assignableTaskUsers = useMemo(() => {
-    return users.filter((u) => {
+    return staffUsers.filter((u) => {
       const r = normalizeRole(u.role);
       return ['member', 'manager', 'admin', 'owner'].includes(r) && u.status !== 'pending';
     });
-  }, [users]);
+  }, [staffUsers]);
 
-  // Pending Users for approval
+  // Pending Users for approval (excluding CRM leads)
   const pendingUsers = useMemo(() => {
-    return users.filter((u) => u.status === 'pending' || u.isApproved === false);
-  }, [users]);
+    return staffUsers.filter((u) => u.status === 'pending' || u.isApproved === false);
+  }, [staffUsers]);
 
-  // Filtered users for table
+  // Filtered users for table (strictly staff Users, never CRM leads)
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    return staffUsers.filter((u) => {
       const matchesSearch =
         !searchQuery ||
         u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -631,7 +812,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
       return matchesSearch && matchesRole && matchesStatus && matchesPresence;
     });
-  }, [users, searchQuery, roleFilter, statusFilter, presenceFilter]);
+  }, [staffUsers, searchQuery, roleFilter, statusFilter, presenceFilter]);
 
   // Column Sorting State & Memo
   const [sortField, setSortField] = useState(null); // 'name' | 'role' | 'workload' | 'status'
@@ -1354,10 +1535,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     }
   };
 
-  // CSV Export for Users
+  // CSV Export for Users (staff accounts only)
   const handleExportRoster = () => {
     const headers = ['Name', 'Email', 'Role', 'Status', 'Phone', 'Assigned Customers', 'Assigned Leads'];
-    const rows = users.map((u) => [
+    const rows = staffUsers.map((u) => [
       `"${u.name}"`,
       `"${u.email}"`,
       `"${u.role}"`,
@@ -1511,45 +1692,305 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         </div>
       )}
 
-      {/* 2. USERS & APPROVALS PAGE */}
+      {/* 2. USERS & APPROVALS PAGE (Users & Leads strictly separated) */}
       {(currentView === 'admin-users' || currentView === 'users') && (
         <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-0.5">
             <div className="min-w-0">
               <h2 className="text-xl sm:text-2xl font-bold text-dark-900 dark:text-white leading-tight">
-                Users & Approvals
+                {usersDirectoryTab === 'leads' ? 'Leads Directory' : 'Users & Approvals'}
               </h2>
               <p className="text-xs sm:text-sm text-dark-500 dark:text-dark-400 mt-0.5">
-                Review pending user registrations, manage permissions, and maintain lead roster.
+                {usersDirectoryTab === 'leads'
+                  ? 'CRM prospects and lead records shown separately from staff user accounts.'
+                  : 'Review pending staff registrations, manage roles, and maintain the team roster (CRM leads are separated in the Leads tab).'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => loadData(true)}
                 disabled={refreshing}
-                className="p-2 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs"
+                className="p-2 rounded-xl border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-800 text-dark-600 dark:text-dark-300 transition-colors shadow-xs cursor-pointer"
                 title="Refresh"
               >
                 <RefreshCw size={16} className={refreshing ? 'animate-spin text-primary-600' : ''} />
               </button>
-              <button
-                onClick={handleExportRoster}
-                className="inline-flex items-center gap-1.5 px-3 py-2 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs sm:text-sm font-medium transition-colors shadow-xs"
-              >
-                <Download size={15} />
-                <span className="hidden sm:inline">Export Roster</span>
-              </button>
-              <button
-                onClick={openAdd}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm"
-              >
-                <UserPlus size={16} />
-                <span>Add User</span>
-              </button>
+              {usersDirectoryTab === 'users' ? (
+                <>
+                  <button
+                    onClick={handleExportRoster}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs sm:text-sm font-medium transition-colors shadow-xs cursor-pointer"
+                  >
+                    <Download size={15} />
+                    <span className="hidden sm:inline">Export Roster</span>
+                  </button>
+                  <button
+                    onClick={openAdd}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                  >
+                    <UserPlus size={16} />
+                    <span>Add User</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => handleNavigate('leads')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-800 hover:bg-dark-50 dark:hover:bg-dark-700 text-dark-700 dark:text-dark-200 rounded-xl text-xs sm:text-sm font-medium transition-colors shadow-xs cursor-pointer"
+                  >
+                    <ExternalLink size={15} />
+                    <span className="hidden sm:inline">Open Pipeline</span>
+                  </button>
+                  <button
+                    onClick={() => openAddClientModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Plus size={16} />
+                    <span>Add Lead</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
+
+          {/* Dedicated Users / Leads Tab Switcher */}
+          <div className="shrink-0 flex items-center gap-2 border-b border-dark-200 dark:border-dark-700 pb-2">
+            <button
+              type="button"
+              onClick={() => setUsersDirectoryTab('users')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                usersDirectoryTab === 'users'
+                  ? 'bg-primary-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-dark-800 text-dark-600 dark:text-dark-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700'
+              }`}
+            >
+              <Users size={15} />
+              <span>Users (Staff)</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  usersDirectoryTab === 'users'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-dark-100 dark:bg-dark-700 text-dark-700 dark:text-dark-200'
+                }`}
+              >
+                {staffUsers.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUsersDirectoryTab('leads')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                usersDirectoryTab === 'leads'
+                  ? 'bg-primary-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-dark-800 text-dark-600 dark:text-dark-300 border border-dark-200 dark:border-dark-700 hover:bg-dark-50 dark:hover:bg-dark-700'
+              }`}
+            >
+              <Target size={15} />
+              <span>Leads</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  usersDirectoryTab === 'leads'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                }`}
+              >
+                {separatedLeads.length}
+              </span>
+            </button>
+          </div>
+
+          {usersDirectoryTab === 'leads' ? (
+            <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-dark-800 rounded-2xl border border-dark-200 dark:border-dark-700 shadow-sm overflow-hidden">
+              {/* Leads Search & Filters Bar */}
+              <div className="shrink-0 px-4 py-3 border-b border-dark-200 dark:border-dark-700 flex flex-wrap items-center justify-between gap-2.5 bg-dark-50/40 dark:bg-dark-900/30">
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-400 dark:text-dark-500 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={leadTabSearch}
+                    onChange={(e) => setLeadTabSearch(e.target.value)}
+                    placeholder="Search leads by name, phone, email, company..."
+                    className="w-full pl-9 pr-3 py-2 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 rounded-xl text-sm text-dark-900 dark:text-white placeholder:text-dark-400 dark:placeholder:text-dark-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <select
+                    value={leadTabStatusFilter}
+                    onChange={(e) => setLeadTabStatusFilter(e.target.value)}
+                    className="px-3 py-2 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 rounded-xl text-xs sm:text-sm text-dark-700 dark:text-dark-300 focus:outline-none focus:ring-2 focus:ring-primary-500 font-medium capitalize cursor-pointer"
+                  >
+                    <option value="all">All Stages</option>
+                    {leadTabStatuses.map((st) => (
+                      <option key={st} value={st} className="capitalize">
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={leadTabAssigneeFilter}
+                    onChange={(e) => setLeadTabAssigneeFilter(e.target.value)}
+                    className="px-3 py-2 bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 rounded-xl text-xs sm:text-sm text-dark-700 dark:text-dark-300 focus:outline-none focus:ring-2 focus:ring-primary-500 font-medium cursor-pointer"
+                  >
+                    <option value="all">All Assignees</option>
+                    <option value="unassigned">Unassigned</option>
+                    {assignableTaskUsers.map((u) => (
+                      <option key={u._id} value={u._id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Leads Table */}
+              {loading ? (
+                <div className="flex items-center justify-center py-16 text-dark-400 dark:text-dark-500 gap-2">
+                  <Loader2 className="animate-spin text-primary-600" size={20} />
+                  <span>Loading leads...</span>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+                  <table className="w-full table-fixed text-sm">
+                    <colgroup>
+                      <col className="w-[30%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[22%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[16%]" />
+                    </colgroup>
+                    <thead className="sticky top-0 z-10 bg-dark-50 dark:bg-dark-900 shadow-[inset_0_-1px_0_rgba(226,232,240,1)] dark:shadow-[inset_0_-1px_0_rgba(51,65,85,1)]">
+                      <tr className="border-b border-dark-200 dark:border-dark-700">
+                        <th className="px-3.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
+                          Lead / Contact
+                        </th>
+                        <th className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
+                          Stage
+                        </th>
+                        <th className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
+                          Assigned Member
+                        </th>
+                        <th className="px-2.5 py-2.5 text-left text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
+                          Source / Type
+                        </th>
+                        <th className="px-2.5 py-2.5 text-center text-[11px] font-semibold text-dark-500 dark:text-dark-400 uppercase tracking-wider whitespace-nowrap">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-dark-200 dark:divide-dark-700">
+                      {filteredSeparatedLeads.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-12 text-center text-dark-400 dark:text-dark-500">
+                            No leads match your search criteria.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredSeparatedLeads.map((lead) => (
+                          <tr key={lead._id} className="hover:bg-dark-50/60 dark:hover:bg-dark-700/50 transition-colors">
+                            <td className="px-3.5 py-3 min-w-0">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white font-bold text-xs flex items-center justify-center shadow-xs shrink-0">
+                                  {initials(lead.name)}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="font-bold text-dark-900 dark:text-white truncate">
+                                      {lead.name}
+                                    </span>
+                                    <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                      LEAD
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-dark-500 dark:text-dark-400 mt-0.5">
+                                    {lead.phone && (
+                                      <a href={`tel:${lead.phone}`} className="hover:text-primary-600 hover:underline inline-flex items-center gap-1">
+                                        <Phone size={10} />
+                                        <span>{lead.phone}</span>
+                                      </a>
+                                    )}
+                                    {lead.email && (
+                                      <a href={`mailto:${lead.email}`} className="hover:text-primary-600 hover:underline truncate max-w-[180px] inline-flex items-center gap-1" title={lead.email}>
+                                        <Mail size={10} className="shrink-0" />
+                                        <span className="truncate">{lead.email}</span>
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-3">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold capitalize bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800 whitespace-nowrap">
+                                {lead.status || 'new'}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-3">
+                              {lead.kind === 'lead' ? (
+                                <select
+                                  value={lead.assignedToId || ''}
+                                  onChange={(e) => handleReassignLeadFromAdmin(lead, e.target.value)}
+                                  className="w-full max-w-[180px] px-2.5 py-1.5 text-xs rounded-lg border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                                >
+                                  <option value="">Unassigned</option>
+                                  {assignableTaskUsers.map((u) => (
+                                    <option key={u._id} value={u._id}>
+                                      {u.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="text-xs text-dark-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-2.5 py-3">
+                              <div className="flex flex-col gap-0.5 min-w-0">
+                                <span className="text-xs font-semibold text-dark-700 dark:text-dark-200 truncate">
+                                  {lead.leadSource || 'Direct'}
+                                </span>
+                                <span className="text-[10px] text-dark-500 dark:text-dark-400">
+                                  {lead.originLabel}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-3 text-center">
+                              {lead.kind === 'lead' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleNavigate('leads')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary-50 hover:bg-primary-100 text-primary-700 dark:bg-primary-950/50 dark:hover:bg-primary-900/60 dark:text-primary-300 border border-primary-200 dark:border-primary-800 transition-colors cursor-pointer"
+                                  title="Open in Leads Pipeline"
+                                >
+                                  <ExternalLink size={12} />
+                                  <span>Pipeline</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const u = users.find((x) => String(x._id) === String(lead.userRecordId));
+                                    if (u) openEdit(u);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-dark-100 hover:bg-dark-200 text-dark-700 dark:bg-dark-700 dark:hover:bg-dark-600 dark:text-dark-200 transition-colors cursor-pointer"
+                                  title="Review account role"
+                                >
+                                  <Edit2 size={12} />
+                                  <span>Role</span>
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
-          {/* PENDING APPROVALS QUEUE (Callers awaiting admin review) */}
+          {/* PENDING APPROVALS QUEUE (Staff awaiting admin review) */}
           {pendingUsers.length > 0 && (
             <div className="shrink-0 max-h-44 overflow-y-auto bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/20 border-2 border-amber-300 dark:border-amber-700/80 rounded-2xl p-4 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/80 dark:border-amber-800/60">
@@ -1559,13 +2000,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                   </div>
                   <div>
                     <h3 className="text-base font-extrabold text-dark-900 dark:text-white flex items-center gap-2">
-                      <span>Pending Lead Registrations</span>
+                      <span>Pending User Registrations</span>
                       <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white">
                         {pendingUsers.length} waiting
                       </span>
                     </h3>
                     <p className="text-xs text-amber-800 dark:text-amber-200 font-medium mt-0.5">
-                      New leads cannot log in until you approve their account. Review each applicant below.
+                      New team users cannot log in until you approve their account. Review each applicant below.
                     </p>
                   </div>
                 </div>
@@ -1589,7 +2030,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                               {pendingUser.name}
                             </h4>
                             <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                              Applicant • Lead
+                              Applicant • User
                             </span>
                           </div>
                         </div>
@@ -2056,6 +2497,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
           )}
           </div>
           </div>
+          )}
         </div>
       )}
 
