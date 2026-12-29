@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   CheckCircle2,
   Sparkles,
+  Gift,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -50,6 +51,9 @@ export default function CommandPalette({ isOpen, onClose, onNavigate }) {
     { id: 'calls', title: 'Call History & Logs', category: 'Navigation', icon: Phone, shortcut: 'G A', action: () => onNavigate?.('call-history') },
     { id: 'todos', title: 'Tasks & Follow-ups', category: 'Navigation', icon: Clock, shortcut: 'G T', action: () => onNavigate?.('todos') },
     { id: 'reports', title: 'Reports & Insights', category: 'Navigation', icon: FileText, shortcut: 'G R', action: () => onNavigate?.('reports') },
+    { id: 'ai-copilot', title: 'AI Copilot & Document Analyzer', category: 'Navigation', icon: Sparkles, shortcut: 'G I', action: () => onNavigate?.('ai-copilot') },
+    { id: 'rewards', title: 'Coupons, Referrals & Rewards', category: 'Navigation', icon: Gift, shortcut: 'G V', action: () => onNavigate?.('rewards') },
+    { id: 'events', title: 'Meetings & Calendar Reminders', category: 'Navigation', icon: Calendar, shortcut: 'G E', action: () => onNavigate?.('events') },
     { id: 'automations', title: 'Workflows & Automations', category: 'Navigation', icon: Sparkles, shortcut: 'G U', action: () => onNavigate?.('automations') },
     ...(isAdmin ? [{ id: 'wallet', title: 'Wallet & SMS Credits', category: 'Navigation', icon: Wallet, shortcut: 'G $', action: () => onNavigate?.('wallet') }] : []),
     { id: 'settings', title: 'System Settings', category: 'Navigation', icon: Settings, shortcut: 'G S', action: () => onNavigate?.('settings') },

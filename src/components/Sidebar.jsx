@@ -26,6 +26,8 @@ import {
   Calendar,
   LayoutDashboard,
   FileSpreadsheet,
+  Sparkles,
+  Gift,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
@@ -133,6 +135,8 @@ export default function Sidebar({
 
     { type: 'header', label: 'WORKSPACE' },
     { id: 'eod-sheet', label: 'EOD Sheet', icon: FileSpreadsheet },
+    { id: 'ai-copilot', label: 'AI Copilot', icon: Sparkles },
+    { id: 'rewards', label: 'Rewards', icon: Gift },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -156,6 +160,7 @@ export default function Sidebar({
     { id: 'broadcast', label: 'Broadcast', icon: Radio },
 
     { type: 'header', label: 'PREFERENCES' },
+    { id: 'ai-copilot', label: 'AI Copilot', icon: Sparkles },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -166,6 +171,8 @@ export default function Sidebar({
     { id: 'teams', label: 'Teams', icon: Users },
     { id: 'automations', label: 'Automations', icon: Cpu },
     { id: 'broadcast', label: 'Broadcast', icon: Radio },
+    { id: 'ai-copilot', label: 'AI Copilot', icon: Sparkles },
+    { id: 'rewards', label: 'Rewards', icon: Gift },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'wallet', label: 'Wallet', icon: Wallet },
     { id: 'settings', label: 'Settings', icon: Settings },
@@ -188,6 +195,8 @@ export default function Sidebar({
     { id: 'teams', label: 'Teams', icon: Users },
     { id: 'automations', label: 'Automations', icon: Cpu },
     { id: 'broadcast', label: 'Broadcast', icon: Radio },
+    { id: 'ai-copilot', label: 'AI Copilot', icon: Sparkles },
+    { id: 'rewards', label: 'Rewards', icon: Gift },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'wallet', label: 'Wallet', icon: Wallet },
     { id: 'plans-billing', label: 'Plans & Billing', icon: CreditCard },

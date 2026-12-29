@@ -43,6 +43,8 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const CallerProgressReports = lazy(() => import('./components/CallerProgressReports'));
 const EodSheet = lazy(() => import('./pages/EodSheet'));
+const AiCopilot = lazy(() => import('./pages/AiCopilot'));
+const Rewards = lazy(() => import('./pages/Rewards'));
 
 function PageLoadingFallback() {
   return (
@@ -92,6 +94,8 @@ const pathToPage = {
   '/notes': 'notes',
   '/eod': 'eod-sheet',
   '/eod-sheet': 'eod-sheet',
+  '/ai-copilot': 'ai-copilot',
+  '/rewards': 'rewards',
   '/automations': 'automations',
   '/quick-message': 'quick-message',
   '/emails': 'emails',
@@ -153,6 +157,8 @@ const pageToPath = {
   notes: '/notes',
   'eod-sheet': '/eod',
   eod: '/eod',
+  'ai-copilot': '/ai-copilot',
+  rewards: '/rewards',
   automations: '/automations',
   'quick-message': '/quick-message',
   search: '/search',
@@ -669,6 +675,10 @@ function AppLayout() {
       case 'eod-sheet':
       case 'eod':
         return <EodSheet onNavigate={navigateToPage} />;
+      case 'ai-copilot':
+        return <AiCopilot onNavigate={navigateToPage} />;
+      case 'rewards':
+        return <Rewards onNavigate={navigateToPage} />;
       case 'automations':
         return <Automations onNavigate={navigateToPage} />;
       case 'quick-message':
