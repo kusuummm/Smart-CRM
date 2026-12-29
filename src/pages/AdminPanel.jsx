@@ -113,6 +113,24 @@ const initials = (name = '') =>
     .toUpperCase()
     .slice(0, 2);
 
+const toTimeInputValue = (timeStr = '') => {
+  const s = String(timeStr || '').trim();
+  const m12 = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (m12) {
+    let h = parseInt(m12[1], 10);
+    const min = m12[2];
+    const period = m12[3].toUpperCase();
+    if (period === 'PM' && h < 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${min}`;
+  }
+  const m24 = s.match(/^(\d{1,2}):(\d{2})/);
+  if (m24) {
+    return `${String(m24[1]).padStart(2, '0')}:${m24[2]}`;
+  }
+  return '10:00';
+};
+
 export default function AdminPanel({ onNavigate, targetSection, initialTab = 'overview' }) {
   const { user: currentUser } = useAuth();
   const { addToast } = useToast();
@@ -296,9 +314,11 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   const [allCrmContacts, setAllCrmContacts] = useState([]);
   const [taskFilterAgent, setTaskFilterAgent] = useState('all');
   const [taskFilterStatus, setTaskFilterStatus] = useState('all'); // 'all' | 'pending' | 'completed'
-  const [taskFilterPriority, setTaskFilterPriority] = useState('all'); // 'all' | 'high' | 'medium' | 'low'
+  const [taskFilterPriority, setTaskFilterPriority] = useState('all'); // 'all' | 'high' | 'medium' | 'low' | 'urgent'
   const [taskFilterType, setTaskFilterType] = useState('all');
+  const [taskFilterToday, setTaskFilterToday] = useState(false);
   const [taskSearchQuery, setTaskSearchQuery] = useState('');
+  const [editingTask, setEditingTask] = useState(null);
 
   const navigate = useNavigate();
 
@@ -574,6 +594,14 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     });
   }, [users]);
 
+  // All assignable users for task filters and task assignment/reassignment
+  const assignableTaskUsers = useMemo(() => {
+    return users.filter((u) => {
+      const r = normalizeRole(u.role);
+      return ['member', 'manager', 'admin', 'owner'].includes(r) && u.status !== 'pending';
+    });
+  }, [users]);
+
   // Pending Users for approval
   const pendingUsers = useMemo(() => {
     return users.filter((u) => u.status === 'pending' || u.isApproved === false);
@@ -690,8 +718,19 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   }, [currentView, inspectorUser, users]);
 
   // Task Assignment & Management Handlers
+  const ensureCrmContactsLoaded = () => {
+    if (allCrmContacts.length === 0) {
+      getCustomers({ limit: 500 })
+        .then((res) => {
+          if (res?.customers) setAllCrmContacts(res.customers);
+        })
+        .catch(() => {});
+    }
+  };
+
   const openAssignTaskModal = (targetUserId = '', targetUserName = '') => {
-    const defaultAgent = targetUserId || (telecallers[0]?._id || currentUser?._id || '');
+    const defaultAgent = targetUserId || (telecallers[0]?._id || assignableTaskUsers[0]?._id || currentUser?._id || '');
+    setEditingTask(null);
     setAssignTaskForm({
       assignedTo: defaultAgent,
       customerId: '',
@@ -713,13 +752,38 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     });
     setAdminChecklistInput('');
     setIsAssignTaskModalOpen(true);
-    if (allCrmContacts.length === 0) {
-      getCustomers({ limit: 500 })
-        .then((res) => {
-          if (res?.customers) setAllCrmContacts(res.customers);
-        })
-        .catch(() => {});
-    }
+    ensureCrmContactsLoaded();
+  };
+
+  const openEditTaskModal = (task) => {
+    if (!task) return;
+    const assignedId =
+      typeof task.assignedTo === 'object' ? task.assignedTo?._id || '' : task.assignedTo || '';
+    const customerId =
+      typeof task.customerId === 'object' ? task.customerId?._id || '' : task.customerId || '';
+    setEditingTask(task);
+    setAssignTaskForm({
+      assignedTo: assignedId ? String(assignedId) : '',
+      customerId: customerId ? String(customerId) : '',
+      customerName: task.customerName || task.customerId?.name || '',
+      phone: task.phone || task.customerId?.mobile || task.customerId?.phone || '',
+      email: task.email || task.customerId?.email || '',
+      company: task.company || task.customerId?.company || '',
+      type: (task.type || 'call').toLowerCase(),
+      date: task.date || new Date().toISOString().split('T')[0],
+      time: task.time || '10:00 AM',
+      priority: (task.priority || 'medium').toLowerCase(),
+      dealValue: Number(task.dealValue) > 0 ? String(task.dealValue) : '',
+      leadStatus: task.leadStatus || 'Follow Up Scheduled',
+      reminderBefore: task.reminderBefore || '15_min',
+      meetingLink: task.meetingLink || '',
+      tags: Array.isArray(task.tags) ? task.tags : [],
+      checklist: Array.isArray(task.checklist) ? task.checklist : [],
+      remarks: task.remarks || '',
+    });
+    setAdminChecklistInput('');
+    setIsAssignTaskModalOpen(true);
+    ensureCrmContactsLoaded();
   };
 
   const handleCreateAssignTask = async (e) => {
@@ -735,7 +799,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
     setAssigningTask(true);
     try {
-      const assignedAgent = users.find((u) => u._id === assignTaskForm.assignedTo);
+      const assignedAgent = users.find((u) => String(u._id) === String(assignTaskForm.assignedTo));
       const payload = {
         customerId: assignTaskForm.customerId || undefined,
         customerName: assignTaskForm.customerName.trim() || 'General Client Task',
@@ -748,24 +812,30 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         date: assignTaskForm.date || new Date().toISOString().split('T')[0],
         time: assignTaskForm.time || '10:00 AM',
         priority: assignTaskForm.priority || 'medium',
-        dealValue: assignTaskForm.dealValue ? Number(assignTaskForm.dealValue) : undefined,
+        dealValue: assignTaskForm.dealValue ? Number(assignTaskForm.dealValue) : 0,
         leadStatus: assignTaskForm.leadStatus || 'Follow Up Scheduled',
         reminderBefore: assignTaskForm.reminderBefore || '15_min',
         meetingLink: assignTaskForm.meetingLink?.trim() || '',
         tags: assignTaskForm.tags || [],
         checklist: assignTaskForm.checklist || [],
         remarks: assignTaskForm.remarks.trim(),
-        status: 'pending',
+        status: editingTask?.status || 'pending',
       };
 
-      await createFollowUp(payload);
-      addToast(`Task assigned to ${assignedAgent?.name || 'lead'} successfully!`, 'success');
+      if (editingTask?._id) {
+        await updateFollowUp(editingTask._id, payload);
+        addToast('Task updated successfully!', 'success');
+      } else {
+        await createFollowUp(payload);
+        addToast(`Task assigned to ${assignedAgent?.name || 'lead'} successfully!`, 'success');
+      }
       setIsAssignTaskModalOpen(false);
+      setEditingTask(null);
       // Refresh tasks
       const res = await getFollowUps({ limit: 1000 }).catch(() => ({ followUps: [] }));
       if (res.followUps) setTasksList(res.followUps);
     } catch (err) {
-      addToast(err?.response?.data?.message || 'Failed to assign task', 'error');
+      addToast(err?.response?.data?.message || (editingTask ? 'Failed to update task' : 'Failed to assign task'), 'error');
     } finally {
       setAssigningTask(false);
     }
@@ -788,8 +858,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   };
 
   const handleReassignTaskCaller = async (task, newUserId) => {
-    const newAgent = users.find((u) => u._id === newUserId);
+    const newAgent = users.find((u) => String(u._id) === String(newUserId));
     if (!newAgent) return;
+    const prevAssignedTo = task.assignedTo;
+    const prevAssignedToName = task.assignedToName;
     try {
       setTasksList((prev) =>
         prev.map((t) =>
@@ -804,6 +876,13 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
       });
       addToast(`Task reassigned to ${newAgent.name}!`, 'success');
     } catch (err) {
+      setTasksList((prev) =>
+        prev.map((t) =>
+          t._id === task._id
+            ? { ...t, assignedTo: prevAssignedTo, assignedToName: prevAssignedToName }
+            : t
+        )
+      );
       addToast('Failed to reassign task', 'error');
     }
   };
@@ -827,32 +906,52 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
     }
   };
 
+  const resetTaskFilters = () => {
+    setTaskFilterAgent('all');
+    setTaskFilterStatus('all');
+    setTaskFilterPriority('all');
+    setTaskFilterType('all');
+    setTaskFilterToday(false);
+    setTaskSearchQuery('');
+  };
+
+  const hasActiveTaskFilters =
+    taskFilterAgent !== 'all' ||
+    taskFilterStatus !== 'all' ||
+    taskFilterPriority !== 'all' ||
+    taskFilterType !== 'all' ||
+    taskFilterToday ||
+    taskSearchQuery.trim() !== '';
+
   const filteredTasks = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0];
     return tasksList.filter((task) => {
       if (taskFilterAgent !== 'all') {
         const taskId = typeof task.assignedTo === 'object' ? task.assignedTo?._id : task.assignedTo;
         const taskCreated = typeof task.createdBy === 'object' ? task.createdBy?._id : task.createdBy;
-        if (taskId !== taskFilterAgent && taskCreated !== taskFilterAgent) return false;
+        if (String(taskId) !== String(taskFilterAgent) && String(taskCreated) !== String(taskFilterAgent)) return false;
       }
       if (taskFilterStatus !== 'all' && task.status !== taskFilterStatus) return false;
-      if (taskFilterPriority !== 'all' && (task.priority || 'medium') !== taskFilterPriority) return false;
+      if (taskFilterPriority !== 'all' && (task.priority || 'medium').toLowerCase() !== taskFilterPriority) return false;
       if (taskFilterType !== 'all') {
         const tType = (task.type || '').toLowerCase();
         if (tType !== taskFilterType.toLowerCase()) return false;
       }
+      if (taskFilterToday && (!task.date || !task.date.startsWith(todayStr))) return false;
       if (taskSearchQuery.trim()) {
         const q = taskSearchQuery.toLowerCase();
         const cName = (task.customerName || task.customerId?.name || '').toLowerCase();
         const cPhone = (task.phone || task.customerId?.mobile || '').toLowerCase();
+        const cEmail = (task.email || task.customerId?.email || '').toLowerCase();
         const aName = (task.assignedToName || task.createdByName || '').toLowerCase();
         const rem = (task.remarks || '').toLowerCase();
-        if (!cName.includes(q) && !cPhone.includes(q) && !aName.includes(q) && !rem.includes(q)) {
+        if (!cName.includes(q) && !cPhone.includes(q) && !cEmail.includes(q) && !aName.includes(q) && !rem.includes(q)) {
           return false;
         }
       }
       return true;
     });
-  }, [tasksList, taskFilterAgent, taskFilterStatus, taskFilterPriority, taskFilterType, taskSearchQuery]);
+  }, [tasksList, taskFilterAgent, taskFilterStatus, taskFilterPriority, taskFilterType, taskFilterToday, taskSearchQuery]);
 
   const taskMetrics = useMemo(() => {
     const total = tasksList.length;
@@ -4867,7 +4966,16 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
 
           {/* Metric Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-            <div className="p-4 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 shadow-2xs">
+            <button
+              type="button"
+              onClick={resetTaskFilters}
+              className={`p-4 rounded-2xl bg-white dark:bg-dark-800 border shadow-2xs text-left cursor-pointer transition-all hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-sm ${
+                !hasActiveTaskFilters
+                  ? 'border-blue-400 dark:border-blue-600 ring-1 ring-blue-400/40'
+                  : 'border-dark-200 dark:border-dark-700'
+              }`}
+              title="Show all tasks"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-500 dark:text-dark-400">Total Tasks</span>
                 <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -4876,9 +4984,22 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
               <p className="text-2xl font-bold text-dark-900 dark:text-white mt-2">{taskMetrics.total}</p>
               <span className="text-[11px] text-dark-500 mt-0.5 block">All scheduled follow-ups</span>
-            </div>
+            </button>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                setTaskFilterStatus((prev) => (prev === 'pending' && taskFilterPriority === 'all' && !taskFilterToday ? 'all' : 'pending'));
+                setTaskFilterPriority('all');
+                setTaskFilterToday(false);
+              }}
+              className={`p-4 rounded-2xl bg-white dark:bg-dark-800 border shadow-2xs text-left cursor-pointer transition-all hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-sm ${
+                taskFilterStatus === 'pending' && taskFilterPriority === 'all' && !taskFilterToday
+                  ? 'border-amber-400 dark:border-amber-600 ring-1 ring-amber-400/40'
+                  : 'border-dark-200 dark:border-dark-700'
+              }`}
+              title="Filter pending tasks"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-500 dark:text-dark-400">Pending Tasks</span>
                 <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
@@ -4887,9 +5008,22 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
               <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-2">{taskMetrics.pending}</p>
               <span className="text-[11px] text-amber-600/80 mt-0.5 block">Awaiting lead action</span>
-            </div>
+            </button>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                setTaskFilterStatus((prev) => (prev === 'completed' && !taskFilterToday ? 'all' : 'completed'));
+                setTaskFilterPriority('all');
+                setTaskFilterToday(false);
+              }}
+              className={`p-4 rounded-2xl bg-white dark:bg-dark-800 border shadow-2xs text-left cursor-pointer transition-all hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-sm ${
+                taskFilterStatus === 'completed' && !taskFilterToday
+                  ? 'border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-400/40'
+                  : 'border-dark-200 dark:border-dark-700'
+              }`}
+              title="Filter completed tasks"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-500 dark:text-dark-400">Completed</span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -4898,9 +5032,28 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
               <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">{taskMetrics.completed}</p>
               <span className="text-[11px] text-emerald-600/80 mt-0.5 block">Successfully resolved</span>
-            </div>
+            </button>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => {
+                const isActiveHigh = taskFilterPriority === 'high' && taskFilterStatus === 'pending' && !taskFilterToday;
+                if (isActiveHigh) {
+                  setTaskFilterPriority('all');
+                  setTaskFilterStatus('all');
+                } else {
+                  setTaskFilterPriority('high');
+                  setTaskFilterStatus('pending');
+                  setTaskFilterToday(false);
+                }
+              }}
+              className={`p-4 rounded-2xl bg-white dark:bg-dark-800 border shadow-2xs text-left cursor-pointer transition-all hover:border-red-300 dark:hover:border-red-700 hover:shadow-sm ${
+                taskFilterPriority === 'high' && taskFilterStatus === 'pending' && !taskFilterToday
+                  ? 'border-red-400 dark:border-red-600 ring-1 ring-red-400/40'
+                  : 'border-dark-200 dark:border-dark-700'
+              }`}
+              title="Filter high priority pending tasks"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-500 dark:text-dark-400">High Priority</span>
                 <div className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center">
@@ -4909,9 +5062,27 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
               <p className="text-2xl font-bold text-red-600 dark:text-red-400 mt-2">{taskMetrics.high}</p>
               <span className="text-[11px] text-red-600/80 mt-0.5 block">Urgent pending tasks</span>
-            </div>
+            </button>
 
-            <div className="p-4 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200 dark:border-dark-700 shadow-2xs col-span-2 sm:col-span-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTaskFilterToday((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setTaskFilterStatus('all');
+                    setTaskFilterPriority('all');
+                  }
+                  return next;
+                });
+              }}
+              className={`p-4 rounded-2xl bg-white dark:bg-dark-800 border shadow-2xs text-left cursor-pointer transition-all hover:border-sky-300 dark:hover:border-sky-700 hover:shadow-sm col-span-2 sm:col-span-1 ${
+                taskFilterToday
+                  ? 'border-sky-400 dark:border-sky-600 ring-1 ring-sky-400/40'
+                  : 'border-dark-200 dark:border-dark-700'
+              }`}
+              title="Filter tasks scheduled for today"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-500 dark:text-dark-400">Scheduled Today</span>
                 <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 flex items-center justify-center">
@@ -4920,7 +5091,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </div>
               <p className="text-2xl font-bold text-dark-900 dark:text-white mt-2">{taskMetrics.todayCount}</p>
               <span className="text-[11px] text-sky-600 dark:text-sky-400 mt-0.5 block">Due on today's roster</span>
-            </div>
+            </button>
           </div>
 
           {/* Filters & Search Toolbar */}
@@ -4928,7 +5099,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
             <div className="flex flex-wrap items-center gap-2.5 flex-1">
               {/* Search Box */}
               <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-dark-400" />
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-dark-400 pointer-events-none" />
                 <input
                   type="text"
                   value={taskSearchQuery}
@@ -4942,16 +5113,18 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               <select
                 value={taskFilterAgent}
                 onChange={(e) => setTaskFilterAgent(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500"
+                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500 cursor-pointer"
               >
-                <option value="all">All Members ({users.filter((u) => u.role === 'telecaller').length})</option>
-                {users
-                  .filter((u) => u.role === 'telecaller' || u.role === 'admin')
-                  .map((u) => (
+                <option value="all">All Members ({assignableTaskUsers.length})</option>
+                {assignableTaskUsers.map((u) => {
+                  const r = normalizeRole(u.role);
+                  const roleLabel = r === 'member' ? 'Member' : r.charAt(0).toUpperCase() + r.slice(1);
+                  return (
                     <option key={u._id} value={u._id}>
-                      {u.name} ({u.role === 'telecaller' ? 'Member' : u.role})
+                      {u.name} ({roleLabel})
                     </option>
-                  ))}
+                  );
+                })}
               </select>
 
               {/* Filter: Status */}
@@ -4976,9 +5149,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               <select
                 value={taskFilterPriority}
                 onChange={(e) => setTaskFilterPriority(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500"
+                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500 cursor-pointer"
               >
                 <option value="all">All Priorities</option>
+                <option value="urgent">Urgent</option>
                 <option value="high">High Priority</option>
                 <option value="medium">Medium Priority</option>
                 <option value="low">Low Priority</option>
@@ -4988,7 +5162,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               <select
                 value={taskFilterType}
                 onChange={(e) => setTaskFilterType(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500"
+                className="px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-800 dark:text-dark-200 font-medium focus:outline-none focus:border-primary-500 cursor-pointer"
               >
                 <option value="all">All Task Types</option>
                 <option value="call">Call</option>
@@ -4998,11 +5172,25 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                 <option value="email">Email</option>
                 <option value="whatsapp">WhatsApp</option>
                 <option value="demo">Demo</option>
+                <option value="quotation">Quotation</option>
+                <option value="negotiation">Negotiation</option>
               </select>
+
+              {hasActiveTaskFilters && (
+                <button
+                  type="button"
+                  onClick={resetTaskFilters}
+                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                  title="Clear all filters"
+                >
+                  <X size={13} />
+                  <span>Clear</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Count Badge */}
-            <div className="text-xs font-medium text-dark-500 dark:text-dark-400 self-end md:self-auto">
+            <div className="text-xs font-medium text-dark-500 dark:text-dark-400 self-end md:self-auto whitespace-nowrap">
               Showing <span className="font-bold text-dark-900 dark:text-white">{filteredTasks.length}</span> of {tasksList.length} tasks
             </div>
           </div>
@@ -5016,59 +5204,77 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                 </div>
                 <h4 className="font-bold text-dark-900 dark:text-white text-base">No tasks found</h4>
                 <p className="text-xs text-dark-500 dark:text-dark-400 mt-1 max-w-sm mx-auto">
-                  {taskSearchQuery || taskFilterAgent !== 'all' || taskFilterStatus !== 'all'
+                  {hasActiveTaskFilters
                     ? 'No tasks matched your current filter criteria. Try resetting filters.'
                     : 'No lead tasks or follow-ups have been created yet. Assign your first task!'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => openAssignTaskModal()}
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  <Plus size={14} />
-                  <span>Assign New Task</span>
-                </button>
+                {hasActiveTaskFilters ? (
+                  <button
+                    type="button"
+                    onClick={resetTaskFilters}
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-dark-100 hover:bg-dark-200 dark:bg-dark-700 dark:hover:bg-dark-600 text-dark-800 dark:text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  >
+                    <X size={14} />
+                    <span>Reset Filters</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openAssignTaskModal()}
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Assign New Task</span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-dark-100 dark:border-dark-700/60 bg-dark-50/60 dark:bg-dark-900/40 text-dark-500 dark:text-dark-400 uppercase tracking-wider text-[11px] font-semibold">
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">User / Contact</th>
-                      <th className="py-3 px-4">Assigned Lead</th>
-                      <th className="py-3 px-4">Category</th>
-                      <th className="py-3 px-4">Priority</th>
-                      <th className="py-3 px-4">Due Schedule</th>
-                      <th className="py-3 px-4">Task Instructions & Remarks</th>
-                      <th className="py-3 px-4 text-center">Actions</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Status</th>
+                      <th className="py-3 px-3">User / Contact</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Assigned Lead</th>
+                      <th className="py-3 px-2.5 whitespace-nowrap">Category</th>
+                      <th className="py-3 px-2.5 whitespace-nowrap">Priority</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Due Schedule</th>
+                      <th className="py-3 px-3">Instructions & Remarks</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap sticky right-0 bg-dark-50 dark:bg-dark-900">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-dark-100 dark:divide-dark-700/60 text-dark-800 dark:text-dark-200">
                     {filteredTasks.map((task) => {
                       const isDone = task.status === 'completed';
+                      const rawAssignedId = typeof task.assignedTo === 'object' ? task.assignedTo?._id : task.assignedTo;
                       const assignedUserObj = users.find(
-                        (u) => u._id === (typeof task.assignedTo === 'object' ? task.assignedTo?._id : task.assignedTo)
+                        (u) => String(u._id) === String(rawAssignedId)
                       );
                       const assignedDisplayName =
                         assignedUserObj?.name || task.assignedToName || task.createdByName || 'Unassigned';
+                      const contactPhone = task.phone || task.customerId?.mobile || '';
+                      const contactEmail = task.email || task.customerId?.email || '';
+                      const priorityKey = (task.priority || 'medium').toLowerCase();
 
                       const priorityColor =
-                        task.priority === 'high'
+                        priorityKey === 'urgent'
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+                          : priorityKey === 'high'
                           ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800/60'
-                          : task.priority === 'low'
+                          : priorityKey === 'low'
                           ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60'
                           : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60';
 
                       return (
                         <tr
                           key={task._id}
-                          className={`hover:bg-dark-50/50 dark:hover:bg-dark-700/40 transition-colors ${
+                          onClick={() => openEditTaskModal(task)}
+                          className={`group hover:bg-dark-50/70 dark:hover:bg-dark-700/40 transition-colors cursor-pointer ${
                             isDone ? 'opacity-70 bg-gray-50/30 dark:bg-dark-900/20' : ''
                           }`}
                         >
                           {/* Toggle Status */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={() => handleToggleTaskStatus(task)}
@@ -5085,31 +5291,51 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                           </td>
 
                           {/* Customer / Contact */}
-                          <td className="py-3.5 px-4 font-semibold text-dark-900 dark:text-white">
+                          <td className="py-3 px-3 font-semibold text-dark-900 dark:text-white max-w-[190px]">
                             <div>
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="font-bold text-xs">{task.customerName || task.customerId?.name || 'User'}</p>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditTaskModal(task);
+                                  }}
+                                  className="font-bold text-xs text-left hover:text-primary-600 dark:hover:text-primary-400 hover:underline cursor-pointer truncate max-w-[160px]"
+                                  title="View or edit task"
+                                >
+                                  {task.customerName || task.customerId?.name || 'User'}
+                                </button>
                                 {task.company && (
                                   <span className="text-[10px] px-1.5 py-0.2 rounded bg-dark-100 dark:bg-dark-700 text-dark-600 dark:text-dark-300 font-medium">
                                     {task.company}
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 flex-wrap text-[11px] text-dark-500 font-normal mt-0.5">
-                                {(task.phone || task.customerId?.mobile) && (
-                                  <span className="flex items-center gap-1">
-                                    <Phone size={10} className="opacity-70" />
-                                    <span>{task.phone || task.customerId?.mobile}</span>
-                                  </span>
+                              <div className="flex flex-col gap-0.5 text-[11px] text-dark-500 font-normal mt-0.5">
+                                {contactPhone && (
+                                  <a
+                                    href={`tel:${contactPhone}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 hover:text-primary-600 dark:hover:text-primary-400 hover:underline w-fit cursor-pointer"
+                                    title={`Call ${contactPhone}`}
+                                  >
+                                    <Phone size={10} className="opacity-70 shrink-0" />
+                                    <span>{contactPhone}</span>
+                                  </a>
                                 )}
-                                {(task.email || task.customerId?.email) && (
-                                  <span className="flex items-center gap-1">
-                                    <Mail size={10} className="opacity-70" />
-                                    <span className="truncate max-w-[130px]">{task.email || task.customerId?.email}</span>
-                                  </span>
+                                {contactEmail && (
+                                  <a
+                                    href={`mailto:${contactEmail}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 hover:text-primary-600 dark:hover:text-primary-400 hover:underline max-w-[165px] cursor-pointer"
+                                    title={contactEmail}
+                                  >
+                                    <Mail size={10} className="opacity-70 shrink-0" />
+                                    <span className="truncate">{contactEmail}</span>
+                                  </a>
                                 )}
                               </div>
-                              {task.dealValue && (
+                              {Number(task.dealValue) > 0 && (
                                 <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
                                   ₹{Number(task.dealValue).toLocaleString('en-IN')}
                                 </p>
@@ -5127,76 +5353,90 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                           </td>
 
                           {/* Assigned Telecaller */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 rounded-lg bg-primary-100 dark:bg-primary-950/60 text-primary-600 dark:text-primary-400 font-bold flex items-center justify-center text-[10px] flex-shrink-0">
                                 {initials(assignedDisplayName)}
                               </div>
                               <div className="min-w-0">
-                                <p className="font-semibold text-xs text-dark-900 dark:text-white truncate">
+                                <p className="font-semibold text-xs text-dark-900 dark:text-white truncate max-w-[115px]">
                                   {assignedDisplayName}
                                 </p>
                                 {/* Quick Reassign Selector */}
                                 <select
                                   value={assignedUserObj?._id || ''}
                                   onChange={(e) => handleReassignTaskCaller(task, e.target.value)}
-                                  className="text-[10px] text-dark-500 dark:text-dark-400 bg-transparent border-0 underline hover:text-primary-600 cursor-pointer p-0 focus:outline-none"
-                                  title="Click to reassign to another lead"
+                                  className="text-[10px] text-dark-500 dark:text-dark-400 bg-transparent border-0 underline hover:text-primary-600 cursor-pointer p-0 max-w-[125px] focus:outline-none"
+                                  title="Click to reassign to another member"
                                 >
-                                  <option value="" disabled>Change Lead</option>
-                                  {users
-                                    .filter((u) => u.role === 'telecaller' || u.role === 'admin')
-                                    .map((u) => (
-                                      <option key={u._id} value={u._id}>
-                                        Assign to {u.name}
-                                      </option>
-                                    ))}
+                                  <option value="" disabled>Reassign...</option>
+                                  {assignableTaskUsers.map((u) => (
+                                    <option key={u._id} value={u._id}>
+                                      {u.name}
+                                    </option>
+                                  ))}
                                 </select>
                               </div>
                             </div>
                           </td>
 
                           {/* Category */}
-                          <td className="py-3.5 px-4">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-dark-100 text-dark-700 dark:bg-dark-700 dark:text-dark-300 capitalize">
+                          <td className="py-3 px-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const typeVal = (task.type || '').toLowerCase();
+                                if (!typeVal) return;
+                                setTaskFilterType((prev) => (prev === typeVal ? 'all' : typeVal));
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-dark-100 text-dark-700 hover:bg-primary-100 hover:text-primary-700 dark:bg-dark-700 dark:text-dark-300 dark:hover:bg-primary-950/60 capitalize cursor-pointer transition-colors"
+                              title="Click to filter by this category"
+                            >
                               <Tag size={10} />
                               {task.type || 'Follow-up'}
-                            </span>
+                            </button>
                           </td>
 
                           {/* Priority */}
-                          <td className="py-3.5 px-4">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${priorityColor}`}>
-                              {task.priority || 'medium'}
-                            </span>
+                          <td className="py-3 px-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTaskFilterPriority((prev) => (prev === priorityKey ? 'all' : priorityKey))
+                              }
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-all hover:opacity-85 ${priorityColor}`}
+                              title="Click to filter by this priority"
+                            >
+                              {priorityKey}
+                            </button>
                           </td>
 
                           {/* Schedule / Date */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-1.5 text-xs text-dark-700 dark:text-dark-300">
-                              <Calendar size={12} className="text-dark-400" />
+                              <Calendar size={12} className="text-dark-400 shrink-0" />
                               <span>{task.date || 'Today'}</span>
                             </div>
                             {task.time && (
                               <div className="flex items-center gap-1.5 text-[11px] text-dark-500 mt-0.5">
-                                <Clock size={10} className="text-dark-400" />
+                                <Clock size={10} className="text-dark-400 shrink-0" />
                                 <span>{task.time}</span>
                               </div>
                             )}
                           </td>
 
                           {/* Remarks */}
-                          <td className="py-3.5 px-4 max-w-xs">
+                          <td className="py-3 px-3 max-w-[180px]">
                             <p className="text-xs text-dark-700 dark:text-dark-300 line-clamp-2 leading-relaxed">
                               {task.remarks || 'No specific agenda or instructions provided.'}
                             </p>
-                            <div className="flex items-center gap-2 flex-wrap mt-1">
+                            <div className="flex items-center gap-2 flex-wrap mt-1" onClick={(e) => e.stopPropagation()}>
                               {task.meetingLink && sanitizeUrl(task.meetingLink) !== '#' && (
                                 <a
                                   href={sanitizeUrl(task.meetingLink)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[11px] text-primary-600 dark:text-primary-400 hover:underline font-semibold"
+                                  className="inline-flex items-center gap-1 text-[11px] text-primary-600 dark:text-primary-400 hover:underline font-semibold cursor-pointer"
                                 >
                                   <Link2 size={10} />
                                   <span>Meeting Link</span>
@@ -5212,8 +5452,19 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
                           </td>
 
                           {/* Actions */}
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <td
+                            className="py-3 px-3 text-center whitespace-nowrap sticky right-0 bg-white dark:bg-dark-800 group-hover:bg-dark-50/70 dark:group-hover:bg-dark-700/40"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditTaskModal(task)}
+                                className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+                                title="View / edit task"
+                              >
+                                <Edit2 size={14} />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleToggleTaskStatus(task)}
@@ -5931,11 +6182,14 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
         </form>
       </Modal>
 
-      {/* GLOBAL MODAL: Assign Task to Member */}
+      {/* GLOBAL MODAL: Assign / Edit Task */}
       <Modal
         isOpen={isAssignTaskModalOpen}
-        onClose={() => setIsAssignTaskModalOpen(false)}
-        title="Assign Task & Follow-up Schedule"
+        onClose={() => {
+          setIsAssignTaskModalOpen(false);
+          setEditingTask(null);
+        }}
+        title={editingTask ? 'Edit Task & Follow-up Schedule' : 'Assign Task & Follow-up Schedule'}
         size="lg"
       >
         <form onSubmit={handleCreateAssignTask} className="space-y-4">
@@ -5947,17 +6201,19 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
             <select
               value={assignTaskForm.assignedTo}
               onChange={(e) => setAssignTaskForm({ ...assignTaskForm, assignedTo: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-900 dark:text-white font-medium focus:outline-none focus:border-primary-500"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-900 dark:text-white font-medium focus:outline-none focus:border-primary-500 cursor-pointer"
               required
             >
               <option value="" disabled>Select team member...</option>
-              {users
-                .filter((u) => u.role === 'telecaller' || u.role === 'admin')
-                .map((u) => (
+              {assignableTaskUsers.map((u) => {
+                const r = normalizeRole(u.role);
+                const roleLabel = r === 'admin' ? 'Administrator' : r.charAt(0).toUpperCase() + r.slice(1);
+                return (
                   <option key={u._id} value={u._id}>
-                    {u.name} — {u.role === 'admin' ? 'Administrator' : 'Member'} ({u.assignedLeads || 0} leads, {u.assignedCustomers || 0} users)
+                    {u.name} — {roleLabel} ({u.assignedLeads || 0} leads, {u.assignedCustomers || 0} users)
                   </option>
-                ))}
+                );
+              })}
             </select>
           </div>
 
@@ -6202,7 +6458,7 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               </label>
               <input
                 type="time"
-                value={assignTaskForm.time?.includes(':') ? assignTaskForm.time.split(' ')[0] : '10:00'}
+                value={toTimeInputValue(assignTaskForm.time)}
                 onChange={(e) => setAssignTaskForm({ ...assignTaskForm, time: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-dark-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-dark-900 dark:text-white focus:outline-none focus:border-primary-500"
               />
@@ -6393,7 +6649,10 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-dark-100 dark:border-dark-700">
             <button
               type="button"
-              onClick={() => setIsAssignTaskModalOpen(false)}
+              onClick={() => {
+                setIsAssignTaskModalOpen(false);
+                setEditingTask(null);
+              }}
               className="px-4 py-2 text-xs font-semibold text-dark-600 dark:text-dark-300 hover:bg-dark-100 dark:hover:bg-dark-700 rounded-xl transition-colors cursor-pointer"
             >
               Cancel
@@ -6404,7 +6663,15 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
               className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
             >
               {assigningTask && <Loader2 size={13} className="animate-spin" />}
-              <span>{assigningTask ? 'Assigning Task...' : 'Assign Task Now'}</span>
+              <span>
+                {assigningTask
+                  ? editingTask
+                    ? 'Saving Changes...'
+                    : 'Assigning Task...'
+                  : editingTask
+                  ? 'Save Changes'
+                  : 'Assign Task Now'}
+              </span>
             </button>
           </div>
         </form>
