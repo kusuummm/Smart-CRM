@@ -12,6 +12,7 @@ import { getFollowUps, createFollowUp, updateFollowUp, deleteFollowUp as deleteF
 import { getCustomers } from '../api/customers';
 import { getUsers } from '../api/users';
 import { isAdminOrOwner, isManagerOrAbove } from '../utils/permissions';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 
 const emptyForm = {
   customerId: '',
@@ -47,9 +48,16 @@ export default function FollowUps({ onNavigate }) {
 
   useEffect(() => {
     if (isAdmin) {
-      getUsers()
-        .then((res) => {
-          const callers = (res.users || []).filter((u) => u.role === 'telecaller');
+      Promise.all([
+        getUsers(),
+        fetchLeadIdentity().catch(() => ({ identity: null })),
+      ])
+        .then(([res, identityRes]) => {
+          const staffOnly = filterStaffUsers(res.users || [], identityRes?.identity, { protectAdmin: true });
+          const callers = staffOnly.filter((u) => {
+            const r = (u.role || '').toLowerCase();
+            return r === 'telecaller' || r === 'member' || r === 'user';
+          });
           setTelecallers(callers);
         })
         .catch((err) => console.error('Failed to load users for followups', err));

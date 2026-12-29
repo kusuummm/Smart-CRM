@@ -43,6 +43,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { isAdminOrOwner, isManagerOrAbove } from '../utils/permissions';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { leadStatuses, leadStatusLabels, statusColors } from '../data/mockData';
 import { getLeads, createLead, updateLeadStatus, deleteLead as deleteLeadRequest } from '../api/leads';
 import { getUsers } from '../api/users';
@@ -175,8 +176,13 @@ export default function Leads({ onNavigate, selectedCustomer, selectedLeadStatus
   const [isReassigning, setIsReassigning] = useState(false);
 
   useEffect(() => {
-    getUsers({ role: 'telecaller' })
-      .then((data) => setTelecallers(data.users || []))
+    Promise.all([
+      getUsers({ role: 'telecaller' }),
+      fetchLeadIdentity().catch(() => ({ identity: null })),
+    ])
+      .then(([data, identityRes]) =>
+        setTelecallers(filterStaffUsers(data.users || [], identityRes?.identity, { protectAdmin: true }))
+      )
       .catch(() => {});
   }, []);
 

@@ -54,6 +54,7 @@ import { getFollowUps, createFollowUp, updateFollowUp, deleteFollowUp } from '..
 import { getNotes, createNote, deleteNote } from '../api/notes';
 import { getLeads, updateLeadStatus, createLead } from '../api/leads';
 import { getUsers } from '../api/users';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { getLeadEmails, sendLeadEmail, receiveLeadEmail, markEmailAsRead } from '../api/emails';
 
 const FOLLOW_UP_STATUS_OPTIONS = [
@@ -144,8 +145,13 @@ export default function Customer360Modal({ isOpen, onClose, customer, onStartCal
   // Fetch available telecallers / leads when modal opens
   useEffect(() => {
     if (isOpen) {
-      getUsers({ role: 'telecaller' })
-        .then((data) => setAvailableLeads(data.users || []))
+      Promise.all([
+        getUsers({ role: 'telecaller' }),
+        fetchLeadIdentity().catch(() => ({ identity: null })),
+      ])
+        .then(([data, identityRes]) =>
+          setAvailableLeads(filterStaffUsers(data.users || [], identityRes?.identity, { protectAdmin: true }))
+        )
         .catch(() => {});
     }
   }, [isOpen]);

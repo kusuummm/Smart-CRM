@@ -25,6 +25,7 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { useAuth } from '../context/AuthContext';
 import { isAdminOrOwner } from '../utils/permissions';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import TeamCallHistoryTable from '../components/TeamCallHistoryTable';
 import ContactDetailView from '../components/ContactDetailView';
 import { getUsers, createUser, deleteUser, updateUser, toggleUserStatus } from '../api/users';
@@ -131,9 +132,16 @@ export default function TeamMembers({ onNavigate }) {
   const fetchMembers = async () => {
     setLoading(true);
     try {
-      const res = await getUsers();
-      if (res?.users && res.users.length > 0) {
-        const mapped = res.users.map((u) => {
+      const [res, identityRes] = await Promise.all([
+        getUsers(),
+        fetchLeadIdentity().catch(() => ({ identity: null })),
+      ]);
+      const staffOnly = filterStaffUsers(res?.users || [], identityRes?.identity, {
+        protectAdmin: true,
+        protectUserId: user?.id || user?._id,
+      });
+      if (staffOnly.length > 0) {
+        const mapped = staffOnly.map((u) => {
           let displayRole = 'Member';
           const r = String(u.role || '').toLowerCase();
           if (r === 'owner') displayRole = 'Owner';

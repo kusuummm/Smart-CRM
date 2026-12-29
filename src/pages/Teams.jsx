@@ -37,6 +37,7 @@ import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { isAdminOrOwner } from '../utils/permissions';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { getUsers, updateUser, deleteUser } from '../api/users';
 import { getTeams, createTeam, updateTeam, deleteTeam } from '../api/teams';
 import TeamCallHistoryTable from '../components/TeamCallHistoryTable';
@@ -144,10 +145,14 @@ export default function Teams({ onNavigate, onOpenBuyNumber }) {
 
   // Sync staff from backend MongoDB Atlas users API
   useEffect(() => {
-    getUsers({ limit: 100 })
-      .then((res) => {
+    Promise.all([
+      getUsers({ limit: 100 }),
+      fetchLeadIdentity().catch(() => ({ identity: null })),
+    ])
+      .then(([res, identityRes]) => {
         if (res.users) {
-          const apiMapped = res.users.map((u) => ({
+          const staffOnly = filterStaffUsers(res.users, identityRes?.identity, { protectAdmin: true });
+          const apiMapped = staffOnly.map((u) => ({
             id: u._id,
             name: u.name,
             phone: u.phone || '-',

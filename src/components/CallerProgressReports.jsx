@@ -40,8 +40,11 @@ import {
 import Modal from './Modal';
 import { useToast } from './Toast';
 import { getCallersProgressReport, getCallersProgressDetail } from '../api/users';
-import { getLeads } from '../api/leads';
-import { getCustomers } from '../api/customers';
+import {
+  EMPTY_LEAD_IDENTITY,
+  fetchLeadIdentity,
+  isLeadUserRecord,
+} from '../utils/staffClassification';
 
 const OUTCOME_COLORS = {
   Connected: '#10b981',
@@ -103,7 +106,7 @@ export default function CallerProgressReports({ onNavigate }) {
   });
   const [showCustomRange, setShowCustomRange] = useState(false);
   const [reportData, setReportData] = useState(null);
-  const [crmLeadIdentity, setCrmLeadIdentity] = useState({ names: new Set(), emails: new Set(), phones: new Set() });
+  const [crmLeadIdentity, setCrmLeadIdentity] = useState(EMPTY_LEAD_IDENTITY);
   const [overviewTab, setOverviewTab] = useState('users'); // 'users' | 'leads'
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -124,35 +127,14 @@ export default function CallerProgressReports({ onNavigate }) {
         params.startDate = customRange.startDate;
         params.endDate = customRange.endDate;
       }
-      const [data, leadsRes, customersRes] = await Promise.all([
+      const [data, identityRes] = await Promise.all([
         getCallersProgressReport(params),
-        getLeads({ limit: 500 }).catch(() => ({ leads: [] })),
-        getCustomers({ limit: 500 }).catch(() => ({ customers: [] })),
+        fetchLeadIdentity().catch(() => ({ identity: EMPTY_LEAD_IDENTITY })),
       ]);
       setReportData(data);
-
-      const names = new Set();
-      const emails = new Set();
-      const phones = new Set();
-      const addPhone = (raw) => {
-        const d = String(raw || '').replace(/\D/g, '').slice(-10);
-        if (d.length === 10) phones.add(d);
-      };
-      (leadsRes?.leads || []).forEach((l) => {
-        const n = (l.customerName || l.name || l.customerId?.name || '').toLowerCase().trim();
-        const e = (l.email || l.customerId?.email || '').toLowerCase().trim();
-        if (n) names.add(n);
-        if (e) emails.add(e);
-        addPhone(l.phone || l.mobile || l.customerId?.mobile || l.customerId?.phone);
-      });
-      (customersRes?.customers || []).forEach((c) => {
-        const n = (c.name || '').toLowerCase().trim();
-        const e = (c.email || '').toLowerCase().trim();
-        if (n) names.add(n);
-        if (e) emails.add(e);
-        addPhone(c.mobile || c.phone);
-      });
-      setCrmLeadIdentity({ names, emails, phones });
+      if (identityRes?.identity) {
+        setCrmLeadIdentity(identityRes.identity);
+      }
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to load lead progress report', 'error');
     } finally {
@@ -232,21 +214,12 @@ export default function CallerProgressReports({ onNavigate }) {
   const pipelineDist = reportData?.pipelineDistribution || [];
   const callOutcomes = reportData?.callOutcomes || [];
   const callersBreakdown = reportData?.callersBreakdown || [];
-  const isLeadEntry = (caller) => {
-    if (!caller) return false;
-    if (caller.isLeadRecord) return true;
-    const roleLower = String(caller.role || '').toLowerCase().trim();
-    if (roleLower === 'lead') return true;
-    const n = String(caller.name || '').toLowerCase().trim();
-    const e = String(caller.email || '').toLowerCase().trim();
-    const p = String(caller.phone || '').replace(/\D/g, '').slice(-10);
-    if (e && crmLeadIdentity.emails.has(e)) return true;
-    if (n && crmLeadIdentity.names.has(n)) return true;
-    if (p.length === 10 && crmLeadIdentity.phones.has(p)) return true;
-    return false;
-  };
-  const usersBreakdown = callersBreakdown.filter((c) => !isLeadEntry(c));
-  const leadsBreakdown = callersBreakdown.filter((c) => isLeadEntry(c));
+  const usersBreakdown = callersBreakdown.filter(
+    (c) => !isLeadUserRecord(c, crmLeadIdentity, { protectAdmin: true })
+  );
+  const leadsBreakdown = callersBreakdown.filter((c) =>
+    isLeadUserRecord(c, crmLeadIdentity, { protectAdmin: true })
+  );
   const activeBreakdownList = overviewTab === 'leads' ? leadsBreakdown : usersBreakdown;
 
   // Filtered detailed logs inside modal

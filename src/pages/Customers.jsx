@@ -39,6 +39,7 @@ import {
   bulkDeleteCustomers
 } from '../api/customers';
 import { getUsers } from '../api/users';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { createLead } from '../api/leads';
 
 function FormField({ label, name, type = 'text', required = false, options, form, setForm }) {
@@ -161,8 +162,13 @@ export default function Customers({ onNavigate }) {
   }, [loadCustomers]);
 
   useEffect(() => {
-    getUsers({ role: 'telecaller' })
-      .then((data) => setTelecallers(data.users || []))
+    Promise.all([
+      getUsers({ role: 'telecaller' }),
+      fetchLeadIdentity().catch(() => ({ identity: null })),
+    ])
+      .then(([data, identityRes]) =>
+        setTelecallers(filterStaffUsers(data.users || [], identityRes?.identity, { protectAdmin: true }))
+      )
       .catch(() => {});
   }, []);
 

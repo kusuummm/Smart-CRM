@@ -73,6 +73,10 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useAuth } from '../context/AuthContext';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
 import {
+  buildLeadIdentity,
+  isLeadUserRecord as checkLeadUserRecord,
+} from '../utils/staffClassification';
+import {
   getRoleInfo,
   normalizeRole,
   isOwner,
@@ -595,50 +599,17 @@ export default function AdminPanel({ onNavigate, targetSection, initialTab = 'ov
   }, [loadData]);
 
   // Build lookup sets of CRM Lead / Customer identities so leads are kept strictly separate from staff Users
-  const leadCustomerIdentity = useMemo(() => {
-    const names = new Set();
-    const emails = new Set();
-    const phones = new Set();
-    const addPhone = (raw) => {
-      const digits = String(raw || '').replace(/\D/g, '').slice(-10);
-      if (digits.length === 10) phones.add(digits);
-    };
-    crmLeadsList.forEach((l) => {
-      const n = (l.customerName || l.name || l.customerId?.name || '').toLowerCase().trim();
-      const e = (l.email || l.customerId?.email || '').toLowerCase().trim();
-      if (n) names.add(n);
-      if (e) emails.add(e);
-      addPhone(l.phone || l.mobile || l.customerId?.mobile || l.customerId?.phone);
-    });
-    crmCustomersList.forEach((c) => {
-      const n = (c.name || '').toLowerCase().trim();
-      const e = (c.email || '').toLowerCase().trim();
-      if (n) names.add(n);
-      if (e) emails.add(e);
-      addPhone(c.mobile || c.phone);
-    });
-    return { names, emails, phones };
-  }, [crmLeadsList, crmCustomersList]);
+  const leadCustomerIdentity = useMemo(
+    () => buildLeadIdentity(crmLeadsList, crmCustomersList),
+    [crmLeadsList, crmCustomersList]
+  );
 
   const isUserALeadRecord = useCallback(
-    (u) => {
-      if (!u) return false;
-      const rawRole = (u.role || '').toLowerCase().trim();
-      // Never hide admins/owners or the currently signed-in account from Users
-      if (rawRole === 'admin' || rawRole === 'owner') return false;
-      const selfId = currentUser?.id || currentUser?._id;
-      if (selfId && String(u._id) === String(selfId)) return false;
-      // Explicit lead role
-      if (rawRole === 'lead') return true;
-      // Matches a CRM Lead or Customer record by name, email, or 10-digit mobile
-      const n = (u.name || '').toLowerCase().trim();
-      const e = (u.email || '').toLowerCase().trim();
-      const p = String(u.phone || '').replace(/\D/g, '').slice(-10);
-      if (e && leadCustomerIdentity.emails.has(e)) return true;
-      if (n && leadCustomerIdentity.names.has(n)) return true;
-      if (p.length === 10 && leadCustomerIdentity.phones.has(p)) return true;
-      return false;
-    },
+    (u) =>
+      checkLeadUserRecord(u, leadCustomerIdentity, {
+        protectAdmin: true,
+        protectUserId: currentUser?.id || currentUser?._id,
+      }),
     [currentUser, leadCustomerIdentity]
   );
 

@@ -12,6 +12,7 @@ import { getUpcomingEvents } from '../api/events';
 import { getUsers } from '../api/users';
 import { clearApiCache } from '../api/client';
 import { isAdminOrOwner, getRoleInfo } from '../utils/permissions';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 
 const COLORS = {
   blue: '#3b82f6',
@@ -75,9 +76,9 @@ export default function Dashboard({ onNavigate }) {
 
   useEffect(() => {
     if (isAdmin) {
-      getUsers()
-        .then((res) => {
-          const callers = (res.users || []).filter((u) => u.role === 'telecaller');
+      Promise.all([getUsers(), fetchLeadIdentity().catch(() => ({ identity: null }))])
+        .then(([res, identityRes]) => {
+          const callers = filterStaffUsers(res.users || [], identityRes?.identity, { protectAdmin: true }).filter((u) => ['telecaller', 'member', 'user'].includes((u.role || '').toLowerCase()));
           setTelecallers(callers);
         })
         .catch((err) => console.error('Failed to fetch telecallers', err));

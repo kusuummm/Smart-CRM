@@ -39,6 +39,11 @@ import {
   getEodSummary,
   reviewEod,
 } from '../api/eod';
+import {
+  EMPTY_LEAD_IDENTITY,
+  fetchLeadIdentity,
+  isLeadUserRecord,
+} from '../utils/staffClassification';
 import Modal from '../components/Modal';
 
 export default function EodSheet({ onNavigate }) {
@@ -83,6 +88,7 @@ export default function EodSheet({ onNavigate }) {
   // -------------------------------------------------------------
   const [adminSummary, setAdminSummary] = useState(null);
   const [allSubmissions, setAllSubmissions] = useState([]);
+  const [leadIdentity, setLeadIdentity] = useState(EMPTY_LEAD_IDENTITY);
   const [loadingAdmin, setLoadingAdmin] = useState(false);
   const [adminSearch, setAdminSearch] = useState('');
   const [adminStatusFilter, setAdminStatusFilter] = useState('all');
@@ -175,9 +181,10 @@ export default function EodSheet({ onNavigate }) {
   const loadAdminData = useCallback(async (date = selectedDate) => {
     setLoadingAdmin(true);
     try {
-      const [summaryRes, allRes] = await Promise.all([
+      const [summaryRes, allRes, identityRes] = await Promise.all([
         getEodSummary(date).catch(() => null),
         getAllEods({ date }).catch(() => null),
+        fetchLeadIdentity().catch(() => ({ identity: EMPTY_LEAD_IDENTITY })),
       ]);
 
       if (summaryRes && summaryRes.success) {
@@ -186,12 +193,97 @@ export default function EodSheet({ onNavigate }) {
       if (allRes && allRes.success) {
         setAllSubmissions(allRes.eods || []);
       }
+      if (identityRes?.identity) {
+        setLeadIdentity(identityRes.identity);
+      }
     } catch {
       // Graceful fallback
     } finally {
       setLoadingAdmin(false);
     }
   }, [selectedDate]);
+
+  // Strictly separate CRM Lead records from Staff Users in EOD Oversight
+  const eodOversight = useMemo(() => {
+    const rawMissing = adminSummary?.missing || [];
+    const rawSubmitted = adminSummary?.submitted || [];
+    const backendLeadEntries = adminSummary?.leadEntries || [];
+
+    const missingUsers = [];
+    const leadEntriesMap = new Map();
+
+    const addLeadEntry = (u) => {
+      if (!u) return;
+      const key = String(u._id || u.email || u.name);
+      if (!leadEntriesMap.has(key)) leadEntriesMap.set(key, u);
+    };
+
+    backendLeadEntries.forEach(addLeadEntry);
+
+    rawMissing.forEach((entry) => {
+      if (isLeadUserRecord(entry?.user, leadIdentity, { protectAdmin: true })) {
+        addLeadEntry(entry.user);
+      } else {
+        missingUsers.push(entry);
+      }
+    });
+
+    const submittedUsers = [];
+    rawSubmitted.forEach((entry) => {
+      if (isLeadUserRecord(entry?.user, leadIdentity, { protectAdmin: true })) {
+        addLeadEntry(entry.user);
+      } else {
+        submittedUsers.push(entry);
+      }
+    });
+
+    const staffSubmissions = [];
+    const leadSubmissions = [];
+    allSubmissions.forEach((item) => {
+      const isLead = isLeadUserRecord(
+        { _id: item.userId, name: item.userName, email: item.userEmail, role: item.userRole, isLeadRecord: item.isLeadRecord },
+        leadIdentity,
+        { protectAdmin: true }
+      );
+      if (isLead) {
+        leadSubmissions.push(item);
+        addLeadEntry({ _id: item.userId, name: item.userName, email: item.userEmail, role: item.userRole });
+      } else {
+        staffSubmissions.push(item);
+      }
+    });
+
+    const totalMembers = submittedUsers.length + missingUsers.length;
+    const submittedCount = submittedUsers.length;
+    const missingCount = missingUsers.length;
+    const submissionRate =
+      totalMembers > 0 ? `${Math.round((submittedCount / totalMembers) * 100)}%` : '0%';
+
+    // Recompute totals strictly from staff submissions when present
+    const totals = staffSubmissions.reduce(
+      (acc, curr) => {
+        acc.callsMade += curr.callsMade || 0;
+        acc.callsConnected += curr.callsConnected || 0;
+        acc.leadsGenerated += curr.leadsGenerated || 0;
+        acc.dealsClosed += curr.dealsClosed || 0;
+        return acc;
+      },
+      { callsMade: 0, callsConnected: 0, leadsGenerated: 0, dealsClosed: 0 }
+    );
+
+    return {
+      missingUsers,
+      submittedUsers,
+      staffSubmissions,
+      leadSubmissions,
+      leadEntries: Array.from(leadEntriesMap.values()),
+      totalMembers,
+      submittedCount,
+      missingCount,
+      submissionRate,
+      totals: allSubmissions.length > 0 ? totals : adminSummary?.totals || totals,
+    };
+  }, [adminSummary, allSubmissions, leadIdentity]);
 
   useEffect(() => {
     loadMemberToday(todayStr);
@@ -471,10 +563,10 @@ export default function EodSheet({ onNavigate }) {
                 </div>
               </div>
               <p className="text-2xl sm:text-3xl font-heading font-extrabold text-dark-900 dark:text-white mt-3">
-                {adminSummary?.submissionRate || '0%'}
+                {eodOversight.submissionRate}
               </p>
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
-                {adminSummary?.submittedCount || 0} of {adminSummary?.totalMembers || 0} members submitted
+                {eodOversight.submittedCount} of {eodOversight.totalMembers} users submitted
               </span>
             </button>
 
@@ -482,11 +574,11 @@ export default function EodSheet({ onNavigate }) {
             <button
               type="button"
               onClick={() => {
-                const targetId = adminSummary?.missing?.length > 0 ? 'eod-missing-queue' : 'eod-submissions-table';
+                const targetId = eodOversight.missingCount > 0 ? 'eod-missing-queue' : 'eod-submissions-table';
                 document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
               className="p-5 rounded-2xl bg-white dark:bg-dark-800 border border-dark-200/90 dark:border-dark-700 hover:border-rose-400 dark:hover:border-rose-600 hover:shadow-md shadow-xs relative overflow-hidden text-left cursor-pointer transition-all"
-              title={adminSummary?.missing?.length > 0 ? 'Jump to missing submissions list' : 'View submissions'}
+              title={eodOversight.missingCount > 0 ? 'Jump to missing submissions list' : 'View submissions'}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-dark-600 dark:text-dark-400">
@@ -497,10 +589,10 @@ export default function EodSheet({ onNavigate }) {
                 </div>
               </div>
               <p className="text-2xl sm:text-3xl font-heading font-extrabold text-rose-600 dark:text-rose-400 mt-3">
-                {adminSummary?.missingCount || 0}
+                {eodOversight.missingCount}
               </p>
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
-                {adminSummary?.missingCount > 0 ? 'Requires follow-up reminder' : 'All members submitted!'}
+                {eodOversight.missingCount > 0 ? 'Requires follow-up reminder' : 'All users submitted!'}
               </span>
             </button>
 
@@ -520,10 +612,10 @@ export default function EodSheet({ onNavigate }) {
                 </div>
               </div>
               <p className="text-2xl sm:text-3xl font-heading font-extrabold text-emerald-600 dark:text-emerald-400 mt-3">
-                {adminSummary?.totals?.callsMade || 0}
+                {eodOversight.totals?.callsMade || 0}
               </p>
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
-                {adminSummary?.totals?.callsConnected || 0} connected calls
+                {eodOversight.totals?.callsConnected || 0} connected calls
               </span>
             </button>
 
@@ -543,16 +635,16 @@ export default function EodSheet({ onNavigate }) {
                 </div>
               </div>
               <p className="text-2xl sm:text-3xl font-heading font-extrabold text-violet-600 dark:text-violet-400 mt-3">
-                {adminSummary?.totals?.dealsClosed || 0}
+                {eodOversight.totals?.dealsClosed || 0}
               </p>
               <span className="text-[11px] text-dark-500 font-medium mt-1 block">
-                {adminSummary?.totals?.leadsGenerated || 0} fresh leads generated
+                {eodOversight.totals?.leadsGenerated || 0} fresh leads generated
               </span>
             </button>
           </div>
 
-          {/* Missing Submissions Queue (If any) */}
-          {adminSummary?.missing && adminSummary.missing.length > 0 && (
+          {/* Missing Submissions Queue (Strictly Staff Users, CRM Leads excluded) */}
+          {eodOversight.missingUsers.length > 0 && (
             <div
               id="eod-missing-queue"
               className="p-5 rounded-2xl bg-gradient-to-r from-rose-50/80 via-white to-white dark:from-rose-950/20 dark:via-dark-800 dark:to-dark-800 border border-rose-200/70 dark:border-rose-900/40 shadow-xs space-y-3 scroll-mt-20"
@@ -561,7 +653,7 @@ export default function EodSheet({ onNavigate }) {
                 <div className="flex items-center gap-2">
                   <AlertCircle size={17} className="text-rose-600" />
                   <h3 className="text-sm font-heading font-bold text-rose-950 dark:text-rose-200">
-                    Missing Submissions for {selectedDate} ({adminSummary.missing.length} staff)
+                    Missing Submissions for {selectedDate} ({eodOversight.missingUsers.length} {eodOversight.missingUsers.length === 1 ? 'user' : 'users'})
                   </h3>
                 </div>
                 <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
@@ -570,7 +662,7 @@ export default function EodSheet({ onNavigate }) {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1">
-                {adminSummary.missing.map(({ user: m }) => (
+                {eodOversight.missingUsers.map(({ user: m }) => (
                   <div
                     key={m._id}
                     className="p-3 rounded-xl bg-white dark:bg-dark-900 border border-rose-100 dark:border-rose-900/30 hover:border-rose-300 dark:hover:border-rose-700 shadow-2xs flex items-center justify-between gap-2 transition-colors"
@@ -617,6 +709,30 @@ export default function EodSheet({ onNavigate }) {
             </div>
           )}
 
+          {/* Separated Lead Records (Excluded from Staff EOD Roster) */}
+          {eodOversight.leadEntries.length > 0 && (
+            <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Target size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                    Lead Records Excluded from Staff EOD ({eodOversight.leadEntries.length})
+                  </p>
+                  <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 truncate">
+                    {eodOversight.leadEntries.map((l) => l.name).join(', ')} — tracked as CRM leads, not staff users
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('leads')}
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-dark-800 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-100/70 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+              >
+                Open Leads Pipeline
+              </button>
+            </div>
+          )}
+
           {/* All EOD Submissions Table */}
           <div
             id="eod-submissions-table"
@@ -625,10 +741,10 @@ export default function EodSheet({ onNavigate }) {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-heading font-bold text-dark-900 dark:text-white">
-                  Member EOD Submissions ({allSubmissions.length})
+                  User EOD Submissions ({eodOversight.staffSubmissions.length})
                 </h3>
                 <p className="text-xs text-dark-500 dark:text-dark-400 mt-0.5">
-                  Detailed daily logs, calling outputs, and review feedback
+                  Detailed daily logs, calling outputs, and review feedback for staff users only
                 </p>
               </div>
 
@@ -691,7 +807,7 @@ export default function EodSheet({ onNavigate }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-dark-100 dark:divide-dark-700/40">
-                  {allSubmissions
+                  {eodOversight.staffSubmissions
                     .filter((item) => {
                       if (adminStatusFilter !== 'all' && (item.status || 'submitted') !== adminStatusFilter) {
                         return false;
@@ -796,7 +912,7 @@ export default function EodSheet({ onNavigate }) {
                         </td>
                       </tr>
                     ))}
-                  {allSubmissions.length === 0 && (
+                  {eodOversight.staffSubmissions.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-dark-400 text-xs">
                         No EOD sheets submitted yet for {selectedDate}.

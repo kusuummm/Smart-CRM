@@ -29,6 +29,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { getUsers } from '../api/users';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { bulkImportLeads } from '../api/leads';
 import { toast } from 'react-hot-toast';
 
@@ -94,9 +95,13 @@ export default function ExcelLeadImportModal({ isOpen, onClose, onImportSuccess 
   // Load active approved telecallers
   useEffect(() => {
     if (!isOpen) return;
-    getUsers({ role: 'telecaller' })
-      .then((res) => {
-        const approved = (res.users || []).filter(
+    Promise.all([
+      getUsers({ role: 'telecaller' }),
+      fetchLeadIdentity().catch(() => ({ identity: null })),
+    ])
+      .then(([res, identityRes]) => {
+        const staffOnly = filterStaffUsers(res.users || [], identityRes?.identity, { protectAdmin: true });
+        const approved = staffOnly.filter(
           (u) => u.isApproved !== false && u.status !== 'rejected' && u.status !== 'inactive'
         );
         setActiveTelecallers(approved);

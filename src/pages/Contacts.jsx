@@ -37,6 +37,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useAuth } from '../context/AuthContext';
 import { getCustomers, createCustomer, updateCustomer, deleteCustomer, bulkDeleteCustomers } from '../api/customers';
 import { getUsers } from '../api/users';
+import { fetchLeadIdentity, filterStaffUsers } from '../utils/staffClassification';
 import { getCalls, createCall } from '../api/callHistory';
 import CallRecordingModal from '../components/CallRecordingModal';
 import PhoneDialerModal from '../components/PhoneDialerModal';
@@ -188,10 +189,13 @@ export default function Contacts({ onNavigate }) {
 
   // Fetch real staff for Created By filter
   useEffect(() => {
-    getUsers({ limit: 100 })
-      .then((res) => {
+    Promise.all([
+      getUsers({ limit: 100 }),
+      fetchLeadIdentity().catch(() => ({ identity: null })),
+    ])
+      .then(([res, identityRes]) => {
         if (res.users) {
-          setStaffList(res.users);
+          setStaffList(filterStaffUsers(res.users, identityRes?.identity, { protectAdmin: true }));
         }
       })
       .catch(() => {});
