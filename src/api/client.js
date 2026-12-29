@@ -23,6 +23,17 @@ export const clearApiCache = () => {
   inFlight.clear();
 };
 
+// Automatically clear in-memory cache when returning to this browser tab so
+// updates entered from the mobile app appear immediately without stale data.
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', clearApiCache);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      clearApiCache();
+    }
+  });
+}
+
 // Attach the JWT (if we have one) to every outgoing request.
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('crm_token');
